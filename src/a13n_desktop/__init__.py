@@ -8,5 +8,7 @@ definition = AppPluginDefinition(
     app_id="a13n-desktop",
     name="a13n Desktop",
     version=version("a13n-desktop"),
-    frontend=FrontendAssets(package="a13n_desktop", directory="static", entry="index.js"),
+    runtime_ref="a13n_desktop.plugin.tools:rules",
+    web_ref="a13n_desktop.plugin.backend:backend",
+    frontend=FrontendAssets(package="a13n_desktop.plugin", directory="static", entry="index.js"),
 )

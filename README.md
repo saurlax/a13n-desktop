@@ -31,7 +31,18 @@ The launcher generates a temporary key and selects a random loopback port. Keep 
 | `uv run python tests/smoke.py` | Check plugin loading and native pinning in a temporary macOS profile |
 | `uv build --wheel` | Build the Python distribution with the plugin assets |
 
-The [App Plugin](src/a13n_desktop/static/index.js) uses shared pywebview state to exchange pin requests and results without dynamic code evaluation. The [launcher](src/a13n_desktop/cli.py) checks the current workbench origin. The frontend peer call returns the new pinned state.
+### App Plugin
+
+HUI discovers [the plugin definition](src/a13n_desktop/__init__.py) through the package entry point. The desktop launcher and HUI run in separate processes.
+
+| Module | Responsibility |
+| --- | --- |
+| [WebUI backend](src/a13n_desktop/plugin/backend.py) | Register owner routes and backend peer calls through `web_ref`. Both are currently empty. |
+| [Agent tools](src/a13n_desktop/plugin/tools/__init__.py) | Select Harness runs through `runtime_ref`. The empty rule set attaches no tools. |
+| [Native operations](src/a13n_desktop/native/) | Reserved for OS operations that can run without a window in the HUI process. |
+| [Frontend](src/a13n_desktop/plugin/static/index.js) | Provide the window settings control and the frontend peer call in pywebview. |
+
+The frontend uses shared pywebview state to exchange pin requests and results without dynamic code evaluation. The [launcher](src/a13n_desktop/cli.py) checks the current workbench origin. The frontend peer call returns the new pinned state.
 
 ```js
 const result = await context.peer.call("a13n-desktop", "window.togglePin", 1, null);
