@@ -1,7 +1,0 @@
-app_id = "a13n-desktop"
-name = "a13n Desktop"
-version = "0.1.0"
-
-[frontend]
-directory = "web"
-entry = "index.js"

@@ -1,0 +1,22 @@
+[project]
+name = "a13n-desktop"
+version = "0.1.0"
+description = "Native desktop window and App Plugin for a13n Harness UI"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "a13n-harness-ui>=0.62,<0.63",
+    "pywebview>=6.2.1,<7",
+    "filelock>=3.18,<4",
+    "platformdirs>=4,<5",
+]
+
+[project.scripts]
+a13n-desktop = "a13n_desktop.cli:main"
+
+[project.entry-points."a13n_harness_ui.app_plugins"]
+a13n-desktop = "a13n_desktop:definition"
+
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"

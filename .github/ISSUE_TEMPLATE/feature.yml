@@ -8,7 +8,7 @@ body:
     attributes:
       label: Component
       options:
-        - Electron window and lifecycle
+        - pywebview window and lifecycle
         - Harness UI runtime
         - Desktop App Plugin and bridge
         - Repository tooling
