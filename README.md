@@ -2,33 +2,33 @@
 
 [![Runtime](https://img.shields.io/badge/Python-3.13%2B-blue)](https://www.python.org/downloads/)
 
-Open [a13n Harness UI](https://github.com/converge-ai-labs/agent-foundation/tree/main/packages/a13n-harness-ui) in a native desktop window. One Python package provides the launcher and the HUI App Plugin. It uses pywebview and the system WebView, with no Node.js build step.
+a13n Desktop runs [a13n Harness UI](https://github.com/converge-ai-labs/agent-foundation/tree/main/packages/a13n-harness-ui) in a native window on macOS and Windows. The Python package includes the launcher and the HUI App Plugin.
 
 ## Getting started
 
-On macOS with [uv](https://docs.astral.sh/uv/) installed, run these commands from the checkout.
+Install [uv](https://docs.astral.sh/uv/) and run the following commands from the repository root.
 
 ```sh
 uv tool install --python 3.13 .
 a13n-desktop
 ```
 
-The tool installs HUI and pywebview in the same Python environment. On first launch, configure a model and an agent in HUI Settings. Open the Desktop window plugin settings and click **Toggle always on top** to pin or release the window.
+On first launch, configure a model and an agent in HUI Settings. To keep the window above other apps, select **Toggle always on top** in the Desktop window plugin settings.
 
-Closing the window stops the local HUI child process and can interrupt active runs. This version has been tested on Apple silicon with WKWebView. Other platforms require a [supported pywebview backend](https://pywebview.flowrl.com/guide/installation.html).
+Closing the window stops the local HUI server and can interrupt active runs.
 
 ## Configuration
 
-Use `a13n-desktop --profile /path/to/profile` to select a dedicated directory for settings and data. The macOS default is `~/Library/Application Support/a13n-desktop/hui/`. Only one launcher may use a profile at a time. Earlier desktop settings and the standard HUI profile are left untouched.
+By default, a13n Desktop stores settings and data in a separate profile under your system’s application data directory. To use a different profile, run `a13n-desktop --profile ./my-profile`. Only one instance can use a profile at a time.
 
-The launcher generates a temporary key and selects a random loopback port. Keep HUI informational logging enabled. The launcher waits for the child's post-bind `WebUI ready.` message.
+Keep HUI logging at `INFO` or more verbose. The launcher waits for the server’s `WebUI ready.` message before opening the window.
 
 ## Development
 
 | Command | Purpose |
 | --- | --- |
 | `uv run a13n-desktop` | Launch from source |
-| `uv run python tests/smoke.py` | Check plugin loading and native pinning in a temporary macOS profile |
+| `uv run python tests/smoke.py` | Verify plugin loading and window pinning (macOS only) |
 | `uv build --wheel` | Build the Python distribution with the plugin assets |
 
 ### App Plugin
