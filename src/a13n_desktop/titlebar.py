@@ -106,21 +106,34 @@ def prepare_mac(window: webview.Window, url: str) -> None:
     window.events.before_show += before_show
 
 
-def open_windows_workbench(window: webview.Window, url: str) -> None:
-    # pywebview starts its first navigation inside WebView2 initialization.
-    # Start on a blank document so registration completes before HUI runs.
-    if not window.events.loaded.wait(30):
-        raise TimeoutError("WebView2 did not finish initialization.")
-    from System import Func, Object
+def prepare_windows(window: webview.Window) -> None:
+    from .windows_titlebar import prepare_windows as _prepare_windows
 
-    view = window.native.webview
-    # Windows retains the system caption and Snap Layouts outside the web content.
-    script = preload_script(url, "win32", {"height": 44})
-    task = view.Invoke(
-        Func[Object](
-            lambda: view.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(script)
-        )
-    )
-    # This worker can wait while the WinForms UI thread processes the registration.
-    task.GetAwaiter().GetResult()
-    window.load_url(url)
+    _prepare_windows(window)
+
+
+def open_windows_workbench(window: webview.Window, url: str) -> None:
+    from .windows_titlebar import WINDOWS_TITLEBAR
+    from .windows_titlebar import open_windows_workbench as _open_windows_workbench
+
+    _open_windows_workbench(window, url, preload_script(url, "win32", WINDOWS_TITLEBAR))
+
+
+def set_window_on_top(window: webview.Window, on_top: bool) -> None:
+    import sys
+
+    if sys.platform == "win32":
+        from .windows_titlebar import set_windows_on_top
+
+        set_windows_on_top(window, on_top)
+        return
+    window.on_top = on_top
+
+
+def perform_window_action(window: webview.Window, action: str) -> None:
+    import sys
+
+    if sys.platform == "win32":
+        from .windows_titlebar import perform_window_action as _perform_window_action
+
+        _perform_window_action(window, action)

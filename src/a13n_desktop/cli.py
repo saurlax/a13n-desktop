@@ -10,7 +10,14 @@ import webview
 from platformdirs import user_data_path
 
 from .runtime import serve
-from .titlebar import mac_titlebar_double_click, open_windows_workbench, prepare_mac
+from .titlebar import (
+    mac_titlebar_double_click,
+    open_windows_workbench,
+    perform_window_action,
+    prepare_mac,
+    prepare_windows,
+    set_window_on_top,
+)
 
 
 def main() -> None:
@@ -35,26 +42,42 @@ def run(profile: Path, *, on_start=None) -> None:
         )
         if sys.platform == "darwin":
             prepare_mac(window, url)
+        elif sys.platform == "win32":
+            prepare_windows(window)
 
         # pywebview's exposed functions require dynamic JS evaluation, blocked by HUI's CSP.
         request_lock = Lock()
 
         def handle_window_request(event, key, value):
-            if event != "change" or not isinstance(value, str):
+            if event != "change":
                 return
-            if key != "pinRequest" and not (
-                sys.platform == "darwin" and key == "titlebarDoubleClick"
-            ):
+            is_pin = key == "pinRequest" and isinstance(value, str)
+            is_mac_dblclick = (
+                sys.platform == "darwin"
+                and key == "titlebarDoubleClick"
+                and isinstance(value, str)
+            )
+            is_win_action = (
+                sys.platform == "win32"
+                and key == "windowAction"
+                and isinstance(value, dict)
+                and isinstance(value.get("action"), str)
+            )
+            if not (is_pin or is_mac_dblclick or is_win_action):
                 return
             with request_lock:
                 current = urlsplit(str(window.get_current_url() or ""))
                 if (current.scheme, current.netloc) != (origin.scheme, origin.netloc):
                     return
-                if key == "titlebarDoubleClick":
+                if is_mac_dblclick:
                     mac_titlebar_double_click(window)
                     return
-                window.on_top = not window.on_top
-                window.state.pinResult = {"id": value, "pinned": window.on_top}
+                if is_win_action:
+                    perform_window_action(window, value["action"])
+                    return
+                pinned = not window.on_top
+                set_window_on_top(window, pinned)
+                window.state.pinResult = {"id": value, "pinned": pinned}
 
         window.state += handle_window_request
         closed = Event()

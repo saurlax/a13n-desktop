@@ -33,7 +33,7 @@ Keep HUI logging at `INFO` or more verbose. The launcher waits for the server’
 
 ### Desktop titlebar
 
-The launcher injects `window.a13nDesktop` before HUI starts. On macOS the 38px navigation row shares the titlebar with the native window buttons and reserves 84px on the left. On Windows, the 44px navigation row sits below the native WebView2 window caption so the system retains control of snapping and resizing.
+The launcher injects `window.a13nDesktop` before HUI starts. On macOS the 38px navigation row shares the titlebar with the native window buttons and reserves 84px on the left. On Windows the 38px top titlebar sits above the sidebar and workspace, reserves 138px on the right for minimize, maximize, and close controls, and keeps native borders, resizing, and window snapping.
 
 The integrated navigation row requires [HUI with titlebar support](https://github.com/saurlax/agent-foundation/commit/a867dd979761cb21e1872a19cff2441fb093b834). The published HUI 0.62.0 package does not include this layout. To preview it, build the fork's WebUI and set `PYTHONPATH` to its prepared `packages/a13n-harness-ui` directory before launching Desktop.
 
