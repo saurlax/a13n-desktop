@@ -1,0 +1,14 @@
+{
+  "name": "a13n-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "An Electron desktop shell and App Plugin for a13n Harness UI",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/run.cjs"
+  },
+  "devDependencies": {
+    "electron": "45.7.0"
+  }
+}
