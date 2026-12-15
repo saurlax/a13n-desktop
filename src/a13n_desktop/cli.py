@@ -10,7 +10,7 @@ import webview
 from platformdirs import user_data_path
 
 from .runtime import serve
-from .titlebar import open_windows_workbench, prepare_mac
+from .titlebar import mac_titlebar_double_click, open_windows_workbench, prepare_mac
 
 
 def main() -> None:
@@ -37,19 +37,26 @@ def run(profile: Path, *, on_start=None) -> None:
             prepare_mac(window, url)
 
         # pywebview's exposed functions require dynamic JS evaluation, blocked by HUI's CSP.
-        pin_lock = Lock()
+        request_lock = Lock()
 
-        def handle_pin(event, key, value):
-            if event != "change" or key != "pinRequest" or not isinstance(value, str):
+        def handle_window_request(event, key, value):
+            if event != "change" or not isinstance(value, str):
                 return
-            with pin_lock:
+            if key != "pinRequest" and not (
+                sys.platform == "darwin" and key == "titlebarDoubleClick"
+            ):
+                return
+            with request_lock:
                 current = urlsplit(str(window.get_current_url() or ""))
                 if (current.scheme, current.netloc) != (origin.scheme, origin.netloc):
+                    return
+                if key == "titlebarDoubleClick":
+                    mac_titlebar_double_click(window)
                     return
                 window.on_top = not window.on_top
                 window.state.pinResult = {"id": value, "pinned": window.on_top}
 
-        window.state += handle_pin
+        window.state += handle_window_request
         closed = Event()
         window.events.closed += closed.set
 
