@@ -33,7 +33,13 @@ def serve(profile: Path) -> Iterator[tuple[str, subprocess.Popen[str]]]:
         ]
         with subprocess.Popen(
             command,
-            env={**os.environ, "A13N_HARNESS_UI_API_KEY": key, "COLUMNS": "200"},
+            env={
+                **os.environ,
+                "A13N_HARNESS_UI_API_KEY": key,
+                "COLUMNS": "200",
+                # Match the pipe reader even on Windows with a legacy code page.
+                "PYTHONIOENCODING": "utf-8",
+            },
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
