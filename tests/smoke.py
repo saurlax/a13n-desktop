@@ -60,7 +60,11 @@ def wait_for(predicate):
 
 results = []
 with TemporaryDirectory() as profile:
-    run(Path(profile), on_start=check)
+    root = Path(profile)
+    (root / "a13n-harness-ui.yaml").write_text(
+        "browser:\n  mode: disabled\n", encoding="utf-8"
+    )
+    run(root, on_start=check)
 if not results:
     raise SystemExit("Window test failed")
 print("HUI loaded the plugin and the native window pinned and unpinned.")
