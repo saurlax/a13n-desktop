@@ -2,7 +2,7 @@
 
 [![Runtime](https://img.shields.io/badge/Python-3.13%2B-blue)](https://www.python.org/downloads/)
 
-a13n Desktop runs [a13n Harness UI](https://github.com/converge-ai-labs/agent-foundation/tree/main/packages/a13n-harness-ui) in a native window on macOS and Windows. The Python package includes the launcher and the HUI App Plugin.
+a13n Desktop runs [a13n Harness UI](https://github.com/converge-ai-labs/agent-foundation/tree/main/packages/a13n-harness-ui) in a native window on macOS and Windows. It starts a local HUI server and lets you keep the window above other apps through the bundled [Desktop plugin](src/a13n_desktop/__init__.py).
 
 ## Getting started
 
@@ -28,25 +28,8 @@ Keep HUI logging at `INFO` or more verbose. The launcher waits for the server’
 | Command | Purpose |
 | --- | --- |
 | `uv run a13n-desktop` | Launch from source |
-| `uv run python tests/smoke.py` | Verify plugin loading and window pinning (macOS only) |
+| `uv run python tests/smoke.py` | Run the desktop smoke test in a temporary profile |
 | `uv build --wheel` | Build the Python distribution with the plugin assets |
-
-### App Plugin
-
-HUI discovers [the plugin definition](src/a13n_desktop/__init__.py) through the package entry point. The desktop launcher and HUI run in separate processes.
-
-| Module | Responsibility |
-| --- | --- |
-| [WebUI backend](src/a13n_desktop/plugin/backend.py) | Register owner routes and backend peer calls through `web_ref`. Both are currently empty. |
-| [Agent tools](src/a13n_desktop/plugin/tools/__init__.py) | Select Harness runs through `runtime_ref`. The empty rule set attaches no tools. |
-| [Native operations](src/a13n_desktop/native/) | Reserved for OS operations that can run without a window in the HUI process. |
-| [Frontend](src/a13n_desktop/plugin/static/index.js) | Provide the window settings control and the frontend peer call in pywebview. |
-
-The frontend uses shared pywebview state to exchange pin requests and results without dynamic code evaluation. The [launcher](src/a13n_desktop/cli.py) checks the current workbench origin. The frontend peer call returns the new pinned state.
-
-```js
-const result = await context.peer.call("a13n-desktop", "window.togglePin", 1, null);
-```
 
 ## Technical references
 
