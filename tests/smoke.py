@@ -102,6 +102,7 @@ def check(window):
 
         if sys.platform == "win32":
             check_windows_titlebar(window)
+        assert not window.windowIcon().pixmap(32, 32).isNull()
         wait_for(lambda: run_js("!!window.a13nQtBrowser"))
         assert run_js("window.a13nDesktop?.platform") == sys.platform
         layout = "standalone" if sys.platform == "win32" else "integrated"
