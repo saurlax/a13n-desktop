@@ -9,14 +9,12 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 from PySide6.QtCore import QEvent, QFile, QObject, Qt, QTimer, QUrl, Signal, Slot
-from PySide6.QtGui import QIcon
 from PySide6.QtNetwork import QLocalSocket, QTcpSocket
 from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineScript
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget
 
-from . import definition
 from .runtime import serve
 
 if sys.platform == "darwin":
@@ -347,7 +345,7 @@ class BrowserTools(QObject):
 
 def create_window(url: str, browser_profile: QWebEngineProfile, peer: socket.socket) -> QWidget:
     window = WindowsWorkbench() if sys.platform == "win32" else QWidget()
-    window.setWindowTitle(definition.name)
+    window.setWindowTitle("a13n Desktop")
     client_area = Qt.WindowType.ExpandedClientAreaHint | Qt.WindowType.NoTitleBarBackgroundHint
     if sys.platform == "win32":
         # QWidget adds WindowTitleHint whenever caption buttons are requested.
@@ -424,10 +422,7 @@ def create_window(url: str, browser_profile: QWebEngineProfile, peer: socket.soc
 
 
 def run(root: Path, *, on_start=None) -> None:
-    app = QApplication([definition.name])
-    app.setApplicationName(definition.name)
-    app.setApplicationDisplayName(definition.name)
-    app.setWindowIcon(QIcon(str(Path(__file__).with_name("app-icon.svg"))))
+    app = QApplication([sys.argv[0]])
     peer, child_socket = socket.socketpair(socket.AF_INET if sys.platform == "win32" else socket.AF_UNIX)
     with peer, child_socket, serve(root, child_socket) as (url, child):
         child_socket.close()
