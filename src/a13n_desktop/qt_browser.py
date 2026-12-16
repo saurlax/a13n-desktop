@@ -1,4 +1,4 @@
-"""macOS workbench and persistent local browser."""
+"""Qt workbench and persistent local browser."""
 
 import json
 import socket
@@ -8,16 +8,20 @@ from time import monotonic
 from urllib.parse import urlsplit
 from uuid import uuid4
 
-import AppKit
-import objc
 from PySide6.QtCore import QEvent, QFile, QObject, Qt, QTimer, QUrl, Signal, Slot
-from PySide6.QtNetwork import QLocalSocket
+from PySide6.QtGui import QIcon
+from PySide6.QtNetwork import QLocalSocket, QTcpSocket
 from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineScript
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget
 
+from . import definition
 from .runtime import serve
+
+if sys.platform == "darwin":
+    import AppKit
+    import objc
 
 
 class WorkbenchPage(QWebEnginePage):
@@ -34,16 +38,14 @@ class WorkbenchPage(QWebEnginePage):
 
 
 class Titlebar(QObject):
+    """Let Qt draw the Windows caption buttons above the workbench."""
+
     def __init__(self, window, page):
         super().__init__(window)
         self.window = window
         self.page = page
-        self.toolbar = AppKit.NSToolbar.alloc().initWithIdentifier_("Desktop")
-        self.toolbar.setShowsBaselineSeparator_(False)
-        page.loadFinished.connect(self.sync)
 
     def attach(self):
-        # Qt creates the final NSWindow when the widget is shown.
         self.window.installEventFilter(self)
         self.sync()
 
@@ -52,10 +54,49 @@ class Titlebar(QObject):
             self.sync()
         return False
 
+    def metrics(self):
+        # Qt sizes each of the three caption buttons at 1.5 title bar heights.
+        top = self.window.windowHandle().safeAreaMargins().top()
+        return "standalone", max(38, top), 0, max(138, round(top * 4.5))
+
+    def sync(self):
+        layout, height, left, right = self.metrics()
+        self.metadata = dict(layout=layout, height=height, insetLeft=left, insetRight=right)
+        self.page.runJavaScript(f"""
+            if (window.a13nDesktop) {{
+                Object.assign(window.a13nDesktop.titlebar, {json.dumps(self.metadata)});
+                const style = document.documentElement.style;
+                style.setProperty("--desktop-titlebar-height", "{height}px");
+                style.setProperty("--desktop-titlebar-inset-left", "{left}px");
+                style.setProperty("--desktop-titlebar-inset-right", "{right}px");
+            }}
+        """)
+
+    @Slot()
+    def drag(self):
+        if not self.window.isFullScreen() and QApplication.mouseButtons() & Qt.MouseButton.LeftButton:
+            self.window.windowHandle().startSystemMove()
+
+    @Slot()
+    def doubleClick(self):
+        if not self.window.isFullScreen():
+            if self.window.isMaximized():
+                self.window.showNormal()
+            else:
+                self.window.showMaximized()
+
+
+class MacTitlebar(Titlebar):
+    def __init__(self, window, page):
+        super().__init__(window, page)
+        self.toolbar = AppKit.NSToolbar.alloc().initWithIdentifier_("Desktop")
+        self.toolbar.setShowsBaselineSeparator_(False)
+        page.loadFinished.connect(self.sync)
+
     def native_window(self):
         return objc.objc_object(c_void_p=int(self.window.winId())).window()
 
-    def sync(self):
+    def metrics(self):
         native = self.native_window()
         native.setTitleVisibility_(AppKit.NSWindowTitleHidden)
         native.setTitlebarAppearsTransparent_(True)
@@ -74,14 +115,7 @@ class Titlebar(QObject):
             last = zoom.convertRect_toView_(zoom.bounds(), None)
             self.height = 2 * (native.frame().size.height - AppKit.NSMidY(first))
             self.inset = AppKit.NSMaxX(last) + AppKit.NSMinX(first)
-        self.page.runJavaScript(f"""
-            if (window.a13nDesktop) {{
-                window.a13nDesktop.titlebar.height = {self.height};
-                window.a13nDesktop.titlebar.insetLeft = {self.inset};
-                document.documentElement.style.setProperty("--desktop-titlebar-height", "{self.height}px");
-                document.documentElement.style.setProperty("--desktop-titlebar-inset-left", "{self.inset}px");
-            }}
-        """)
+        return "integrated", self.height, self.inset, 0
 
     @Slot()
     def drag(self):
@@ -225,7 +259,7 @@ class BrowserTools(QObject):
         super().__init__(bridge)
         self.bridge = bridge
         self.actions = Path(__file__).with_name("page_actions.js").read_text()
-        self.pipe = QLocalSocket(self)
+        self.pipe = QTcpSocket(self) if peer.family == socket.AF_INET else QLocalSocket(self)
         if not self.pipe.setSocketDescriptor(peer.detach()):
             raise RuntimeError(self.pipe.errorString())
         self.pipe.readyRead.connect(self.receive)
@@ -270,7 +304,7 @@ class BrowserTools(QObject):
 
 def create_window(url: str, browser_profile: QWebEngineProfile, peer: socket.socket) -> QWidget:
     window = QWidget()
-    window.setWindowTitle("a13n Desktop")
+    window.setWindowTitle(definition.name)
     window.setWindowFlag(Qt.WindowType.ExpandedClientAreaHint)
     window.setWindowFlag(Qt.WindowType.NoTitleBarBackgroundHint)
     window.setAttribute(Qt.WidgetAttribute.WA_ContentsMarginsRespectsSafeArea, False)
@@ -286,7 +320,7 @@ def create_window(url: str, browser_profile: QWebEngineProfile, peer: socket.soc
     bridge = BrowserBridge(browser_profile, workbench)
     BrowserTools(peer, bridge)
     channel.registerObject("browser", bridge)
-    titlebar = Titlebar(window, page)
+    titlebar = MacTitlebar(window, page) if sys.platform == "darwin" else Titlebar(window, page)
     channel.registerObject("titlebar", titlebar)
     page.setWebChannel(channel)
 
@@ -302,7 +336,7 @@ def create_window(url: str, browser_profile: QWebEngineProfile, peer: socket.soc
         bytes(source.readAll()).decode()
         + f"""
         window.a13nDesktop = {{
-          platform: "darwin", titlebar: {{layout: "integrated", height: {titlebar.height}, insetLeft: {titlebar.inset}}},
+          platform: {json.dumps(sys.platform)}, titlebar: {json.dumps(titlebar.metadata)},
         }};
         """
         + """
@@ -335,9 +369,12 @@ def create_window(url: str, browser_profile: QWebEngineProfile, peer: socket.soc
 
 
 def run(root: Path, *, on_start=None) -> None:
-    app = QApplication([sys.argv[0]])
-    peer, child_socket = socket.socketpair()
-    with peer, child_socket, serve(root, browser_fd=child_socket.fileno()) as (url, child):
+    app = QApplication([definition.name])
+    app.setApplicationName(definition.name)
+    app.setApplicationDisplayName(definition.name)
+    app.setWindowIcon(QIcon(str(Path(__file__).with_name("app-icon.svg"))))
+    peer, child_socket = socket.socketpair(socket.AF_INET if sys.platform == "win32" else socket.AF_UNIX)
+    with peer, child_socket, serve(root, child_socket) as (url, child):
         child_socket.close()
         profile = QWebEngineProfile("browser")
         profile.setPersistentStoragePath(str(root / "browser" / "storage"))
