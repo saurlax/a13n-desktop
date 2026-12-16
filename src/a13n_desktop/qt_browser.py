@@ -22,6 +22,44 @@ from .runtime import serve
 if sys.platform == "darwin":
     import AppKit
     import objc
+elif sys.platform == "win32":
+    from ctypes import WinDLL, byref, c_short
+    from ctypes.wintypes import HWND, MSG, POINT, RECT
+
+    user32 = WinDLL("user32")
+
+
+class WindowsWorkbench(QWidget):
+    WM_NCHITTEST = 0x0084
+    HTCLIENT = 1
+    SM_CYCAPTION = 4
+    SM_CXSIZEFRAME = 32
+    SM_CXPADDEDBORDER = 92
+
+    def nativeEvent(self, event_type, message):
+        if event_type != b"windows_generic_MSG" or not self.isVisible() or self.isFullScreen():
+            return super().nativeEvent(event_type, message)
+        event = MSG.from_address(int(message))
+        if event.message != self.WM_NCHITTEST:
+            return super().nativeEvent(event_type, message)
+
+        hwnd = HWND(event.hWnd)
+        dpi = user32.GetDpiForWindow(hwnd)
+        border = user32.GetSystemMetricsForDpi(self.SM_CXSIZEFRAME, dpi) + user32.GetSystemMetricsForDpi(
+            self.SM_CXPADDEDBORDER, dpi
+        )
+        caption_height = border + user32.GetSystemMetricsForDpi(self.SM_CYCAPTION, dpi)
+        # Qt sizes each of the three caption buttons at 1.5 title bar heights.
+        button_area = 3 * (caption_height * 3 // 2)
+        resize_border = 0 if self.isMaximized() else border
+        cursor = POINT(c_short(event.lParam).value, c_short(event.lParam >> 16).value)
+        bounds = RECT()
+        user32.ScreenToClient(hwnd, byref(cursor))
+        user32.GetClientRect(hwnd, byref(bounds))
+        if resize_border <= cursor.y < caption_height and resize_border <= cursor.x < bounds.right - button_area:
+            # Skip Qt's extra presses during hit testing in the page-owned caption area.
+            return True, self.HTCLIENT
+        return super().nativeEvent(event_type, message)
 
 
 class WorkbenchPage(QWebEnginePage):
@@ -215,9 +253,14 @@ class BrowserBridge(QObject):
     def togglePin(self):
         window = self.workbench.window()
         flag = Qt.WindowType.WindowStaysOnTopHint
-        pinned = not bool(window.windowFlags() & flag)
-        window.setWindowFlag(flag, pinned)
-        window.show()
+        if sys.platform == "win32":
+            handle = window.windowHandle()
+            pinned = not bool(handle.flags() & flag)
+            handle.setFlag(flag, pinned)
+        else:
+            pinned = not bool(window.windowFlags() & flag)
+            window.setWindowFlag(flag, pinned)
+            window.show()
         window.findChild(Titlebar).sync()
         return pinned
 
@@ -303,10 +346,22 @@ class BrowserTools(QObject):
 
 
 def create_window(url: str, browser_profile: QWebEngineProfile, peer: socket.socket) -> QWidget:
-    window = QWidget()
+    window = WindowsWorkbench() if sys.platform == "win32" else QWidget()
     window.setWindowTitle(definition.name)
-    window.setWindowFlag(Qt.WindowType.ExpandedClientAreaHint)
-    window.setWindowFlag(Qt.WindowType.NoTitleBarBackgroundHint)
+    client_area = Qt.WindowType.ExpandedClientAreaHint | Qt.WindowType.NoTitleBarBackgroundHint
+    if sys.platform == "win32":
+        # QWidget adds WindowTitleHint whenever caption buttons are requested.
+        # Set the flags before native creation without that normalization.
+        window.overrideWindowFlags(
+            Qt.WindowType.Window
+            | Qt.WindowType.CustomizeWindowHint
+            | Qt.WindowType.WindowSystemMenuHint
+            | Qt.WindowType.WindowMinMaxButtonsHint
+            | Qt.WindowType.WindowCloseButtonHint
+            | client_area
+        )
+    else:
+        window.setWindowFlags(window.windowFlags() | client_area)
     window.setAttribute(Qt.WidgetAttribute.WA_ContentsMarginsRespectsSafeArea, False)
     window.resize(1440, 880)
     window.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)

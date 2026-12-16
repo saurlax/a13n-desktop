@@ -60,6 +60,16 @@ def check_mac_titlebar(window):
         assert rect.origin.x + rect.size.width < inset
 
 
+def check_windows_titlebar(window):
+    from PySide6.QtCore import Qt
+
+    flags = window.windowHandle().flags()
+    buttons = Qt.WindowType.WindowMinMaxButtonsHint | Qt.WindowType.WindowCloseButtonHint
+    assert flags & buttons == buttons
+    assert flags & Qt.WindowType.CustomizeWindowHint
+    assert not flags & Qt.WindowType.WindowTitleHint
+
+
 def check_browser_tabs(window):
     from a13n_desktop.qt_browser import BrowserBridge
 
@@ -90,6 +100,8 @@ def check(window):
         def run_js(script):
             return qt_script(window, script)
 
+        if sys.platform == "win32":
+            check_windows_titlebar(window)
         assert not window.windowIcon().pixmap(32, 32).isNull()
         wait_for(lambda: run_js("!!window.a13nQtBrowser"))
         assert run_js("window.a13nDesktop?.platform") == sys.platform
@@ -127,6 +139,8 @@ def check(window):
             )
             if sys.platform == "darwin":
                 check_mac_titlebar(window)
+            elif sys.platform == "win32":
+                check_windows_titlebar(window)
         results.append(True)
     finally:
         window.close()
