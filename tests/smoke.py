@@ -10,7 +10,11 @@ from a13n_desktop.cli import run
 
 def native_pinned(window):
     if sys.platform == "win32":
-        return bool(window.native.TopMost)
+        import ctypes
+
+        hwnd = ctypes.c_void_p(int(window.winId()))
+        style = ctypes.windll.user32.GetWindowLongW(hwnd, -20)  # GWL_EXSTYLE
+        return bool(style & 0x00000008)  # WS_EX_TOPMOST
     from PySide6.QtCore import Qt
 
     return bool(window.windowFlags() & Qt.WindowType.WindowStaysOnTopHint)
@@ -56,6 +60,16 @@ def check_mac_titlebar(window):
         assert rect.origin.x + rect.size.width < inset
 
 
+def check_windows_titlebar(window):
+    from PySide6.QtCore import Qt
+
+    flags = window.windowHandle().flags()
+    buttons = Qt.WindowType.WindowMinMaxButtonsHint | Qt.WindowType.WindowCloseButtonHint
+    assert flags & buttons == buttons
+    assert flags & Qt.WindowType.CustomizeWindowHint
+    assert not flags & Qt.WindowType.WindowTitleHint
+
+
 def check_browser_tabs(window):
     from a13n_desktop.qt_browser import BrowserBridge
 
@@ -83,15 +97,12 @@ def check_browser_tabs(window):
 
 def check(window):
     try:
-        if sys.platform == "darwin":
-            def run_js(script):
-                return qt_script(window, script)
+        def run_js(script):
+            return qt_script(window, script)
 
-            wait_for(lambda: run_js("!!window.a13nQtBrowser"))
-        else:
-            if not window.events.loaded.wait(30):
-                raise TimeoutError("WebView did not load")
-            run_js = window.run_js
+        if sys.platform == "win32":
+            check_windows_titlebar(window)
+        wait_for(lambda: run_js("!!window.a13nQtBrowser"))
         assert run_js("window.a13nDesktop?.platform") == sys.platform
         layout = "standalone" if sys.platform == "win32" else "integrated"
         assert run_js("window.a13nDesktop?.titlebar?.layout") == layout
@@ -100,7 +111,6 @@ def check(window):
               document.querySelector('[data-harness-region="shell"]')?.dataset.titlebarLayout
             """) == layout
         )
-        # run_js executes the script directly. evaluate_js requires unsafe-eval.
         wait_for(
             lambda: run_js("""
           window.pluginUrl = performance.getEntriesByType("resource").find(({name}) =>
@@ -114,9 +124,8 @@ def check(window):
           })
         """)
         wait_for(lambda: run_js("typeof window.testToggle === 'function'"))
-        if sys.platform == "darwin":
-            assert run_js("window.hasLocalBrowser") is True
-            check_browser_tabs(window)
+        assert run_js("window.hasLocalBrowser") is True
+        check_browser_tabs(window)
         for pinned in (True, False):
             run_js(
                 "window.result = null; window.testToggle().then(v => window.result = v)"
@@ -129,12 +138,11 @@ def check(window):
             )
             if sys.platform == "darwin":
                 check_mac_titlebar(window)
+            elif sys.platform == "win32":
+                check_windows_titlebar(window)
         results.append(True)
     finally:
-        if sys.platform == "darwin":
-            window.close()
-        else:
-            window.destroy()
+        window.close()
 
 
 def wait_for(predicate):
