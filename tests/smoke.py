@@ -19,7 +19,13 @@ def check(window):
         if not window.events.loaded.wait(30):
             raise TimeoutError("WebView did not load")
         assert window.run_js("window.a13nDesktop?.platform") == sys.platform
-        assert window.run_js("!!window.a13nDesktop?.titlebar")
+        layout = "standalone" if sys.platform == "win32" else "integrated"
+        assert window.run_js("window.a13nDesktop?.titlebar?.layout") == layout
+        wait_for(
+            lambda: window.run_js("""
+              document.querySelector('[data-harness-region="shell"]')?.dataset.titlebarLayout
+            """) == layout
+        )
         # run_js executes the script directly. evaluate_js requires unsafe-eval.
         wait_for(
             lambda: window.run_js("""
@@ -67,4 +73,4 @@ with TemporaryDirectory() as profile:
     run(root, on_start=check)
 if not results:
     raise SystemExit("Window test failed")
-print("HUI loaded the plugin and the native window pinned and unpinned.")
+print("HUI rendered the desktop titlebar, loaded the plugin and the native window pinned and unpinned.")

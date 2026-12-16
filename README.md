@@ -28,14 +28,16 @@ Keep HUI logging at `INFO` or more verbose. The launcher waits for the server’
 | Command | Purpose |
 | --- | --- |
 | `uv run a13n-desktop` | Launch from source |
-| `uv run python tests/smoke.py` | Verify host injection, plugin loading and window pinning on macOS or Windows |
+| `uv run python tests/smoke.py` | Verify the titlebar layout, plugin loading and window pinning on macOS or Windows |
 | `uv build --wheel` | Build the Python distribution with the plugin assets |
 
 ### Desktop titlebar
 
-The launcher injects `window.a13nDesktop` before HUI starts. On macOS the 38px navigation row shares the titlebar with the native window buttons and reserves 84px on the left. On Windows the 38px top titlebar sits above the sidebar and workspace, reserves 138px on the right for minimize, maximize, and close controls, and keeps native borders, resizing, and window snapping.
+The launcher sets [`window.a13nDesktop.titlebar`](https://github.com/converge-ai-labs/agent-foundation/blob/main/spec/a13n-harness-ui/webui/04-workbench-interaction.md#app-window) before HUI starts. HUI 0.63 includes both layouts in its published package.
 
-The integrated navigation row requires [HUI with titlebar support](https://github.com/saurlax/agent-foundation/commit/a867dd979761cb21e1872a19cff2441fb093b834). The published HUI 0.62.0 package does not include this layout. To preview it, build the fork's WebUI and set `PYTHONPATH` to its prepared `packages/a13n-harness-ui` directory before launching Desktop.
+On macOS, the 38px `integrated` navigation row shares the titlebar with the native window buttons and reserves 84px on the left.
+
+On Windows, the 38px `standalone` titlebar sits above the sidebar and workspace, reserves 138px on the right for minimize, maximize, and close controls, and keeps native borders, resizing, and window snapping.
 
 ### App Plugin
 

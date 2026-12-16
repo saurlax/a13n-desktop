@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 import webview
 
 
-def preload_script(url: str, platform: str, titlebar: dict[str, int]) -> str:
+def preload_script(url: str, platform: str, titlebar: dict[str, int | str]) -> str:
     origin = urlsplit(url)
     host = json.dumps({"platform": platform, "titlebar": titlebar})
     return (
@@ -85,7 +85,9 @@ def prepare_mac(window: webview.Window, url: str) -> None:
         window.events.restored += schedule_sync
         window.events.loaded += schedule_sync
 
-        script = preload_script(url, "darwin", {"height": 38, "insetLeft": inset_left})
+        script = preload_script(
+            url, "darwin", {"layout": "integrated", "height": 38, "insetLeft": inset_left}
+        )
         script += """
         if (window.a13nDesktop) {
             document.addEventListener("dblclick", event => {
