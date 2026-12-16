@@ -6,7 +6,7 @@ a13n Desktop runs [a13n Harness UI](https://github.com/converge-ai-labs/agent-fo
 
 ## Getting started
 
-Install [uv](https://docs.astral.sh/uv/) and run the following commands from the repository root.
+Install [uv](https://docs.astral.sh/uv/) and run the following commands from the repository root. Building from source on macOS requires Xcode or Command Line Tools with macOS SDK 26 or newer. Check the selected SDK with `xcrun --sdk macosx --show-sdk-version`. The macOS wheel includes a universal launcher for Apple silicon and Intel.
 
 ```sh
 uv tool install --python 3.13 .
@@ -14,6 +14,8 @@ a13n-desktop
 ```
 
 On first launch, configure a model and an agent in HUI Settings. To keep the window above other apps, select **Toggle always on top** in the Desktop window plugin settings.
+
+On macOS, open the right panel and choose **+ → Local browser**. Repeat this from the top tab bar to open another page. Tabs share site data in the Desktop profile and keep their own navigation history and page state. While a local browser tab is visible, the active chat’s interactive local Full Control agent can read and operate the page, including signed-in sites. The agent follows the selected local browser tab. Select a different kind of tab or collapse the panel to stop access. HUI’s **Browser** tab uses its own separate runtime.
 
 Closing the window stops the local HUI server and can interrupt active runs.
 
@@ -35,4 +37,5 @@ Keep HUI logging at `INFO` or more verbose. The launcher waits for the server’
 
 - [HUI App Plugin contract](https://github.com/converge-ai-labs/agent-foundation/blob/main/spec/a13n-harness-ui/15-app-plugins.md)
 - [a13n-pet App Plugin example](https://github.com/saurlax/a13n-pet)
-- [pywebview](https://github.com/r0x0r/pywebview)
+- [Qt WebEngine for macOS](https://doc.qt.io/qt-6/qtwebengine-index.html)
+- [pywebview for Windows](https://github.com/r0x0r/pywebview)

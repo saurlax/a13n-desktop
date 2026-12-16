@@ -13,7 +13,7 @@ from filelock import FileLock, Timeout
 
 
 @contextmanager
-def serve(profile: Path) -> Iterator[tuple[str, subprocess.Popen[str]]]:
+def serve(profile: Path, *, browser_fd: int | None = None) -> Iterator[tuple[str, subprocess.Popen[str]]]:
     profile.mkdir(mode=0o700, parents=True, exist_ok=True)
     lock = FileLock(profile / "desktop.lock")
     try:
@@ -31,10 +31,13 @@ def serve(profile: Path) -> Iterator[tuple[str, subprocess.Popen[str]]]:
             "--config", str(config), "--data-root", str(profile / "data"),
             "--no-update-check", "webui", "--host", "127.0.0.1", "--port", str(port),
         ]
+        browser_env = {} if browser_fd is None else {"A13N_QT_BROWSER_FD": str(browser_fd)}
         with subprocess.Popen(
             command,
+            pass_fds=() if browser_fd is None else (browser_fd,),
             env={
                 **os.environ,
+                **browser_env,
                 "A13N_HARNESS_UI_API_KEY": key,
                 "COLUMNS": "200",
                 # Match the pipe reader even on Windows with a legacy code page.

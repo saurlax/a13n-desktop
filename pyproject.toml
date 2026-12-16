@@ -6,7 +6,8 @@ readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
     "a13n-harness-ui>=0.63,<0.64",
-    "pywebview>=6.2.1,<7",
+    "PySide6==6.12.1; sys_platform == 'darwin'",
+    "pywebview>=6.2.1,<7; sys_platform != 'darwin'",
     "filelock>=3.18,<4",
     "platformdirs>=4,<5",
 ]
@@ -20,3 +21,9 @@ a13n-desktop = "a13n_desktop:definition"
 [build-system]
 requires = ["hatchling>=1.27,<2"]
 build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel.hooks.custom]
+path = "hatch_build.py"
+
+[tool.uv]
+cache-keys = [{ file = "pyproject.toml" }, { file = "hatch_build.py" }, { file = "src/a13n_desktop/native/launcher.c" }]
