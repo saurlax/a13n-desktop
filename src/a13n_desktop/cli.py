@@ -17,10 +17,6 @@ def main() -> None:
         "--profile", type=Path, default=user_data_path("a13n-desktop") / "hui"
     )
     args = parser.parse_args()
-    if sys.platform == "darwin":
-        from .native.macos import ensure_appkit_sdk
-
-        ensure_appkit_sdk()
     run(args.profile.resolve())
 
 

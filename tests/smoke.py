@@ -37,21 +37,23 @@ def qt_script(window, script):
 
 
 def check_mac_titlebar(window):
-    import ctypes
-
     import AppKit
 
     from a13n_desktop.qt_browser import Titlebar
 
-    assert ctypes.CDLL(None).dyld_get_program_sdk_version() >> 16 >= 26
     native = window.findChild(Titlebar).native_window()
     assert native.titleVisibility() == AppKit.NSWindowTitleHidden
-    center = qt_script(window, "window.a13nDesktop.titlebar.height / 2")
+    center = qt_script(window, """
+        parseFloat(getComputedStyle(document.documentElement)
+          .getPropertyValue('--desktop-titlebar-height')) / 2
+    """)
+    inset = qt_script(window, "window.a13nDesktop.titlebar.insetLeft")
     for kind in (AppKit.NSWindowCloseButton, AppKit.NSWindowMiniaturizeButton, AppKit.NSWindowZoomButton):
         button = native.standardWindowButton_(kind)
         rect = button.convertRect_toView_(button.bounds(), None)
         top_center = native.frame().size.height - rect.origin.y - rect.size.height / 2
-        assert abs(top_center - center) <= 1, (top_center, center)
+        assert abs(top_center - center) < 0.5, (top_center, center)
+        assert rect.origin.x + rect.size.width < inset
 
 
 def check_browser_tabs(window):
@@ -144,11 +146,6 @@ def wait_for(predicate):
             )
         sleep(0.1)
 
-
-if sys.platform == "darwin":
-    from a13n_desktop.native.macos import ensure_appkit_sdk
-
-    ensure_appkit_sdk()
 
 results = []
 with TemporaryDirectory() as profile:

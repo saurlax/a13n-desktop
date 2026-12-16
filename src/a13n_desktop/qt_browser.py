@@ -10,7 +10,7 @@ from uuid import uuid4
 
 import AppKit
 import objc
-from PySide6.QtCore import QFile, QObject, Qt, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import QEvent, QFile, QObject, Qt, QTimer, QUrl, Signal, Slot
 from PySide6.QtNetwork import QLocalSocket
 from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineScript
@@ -44,8 +44,13 @@ class Titlebar(QObject):
 
     def attach(self):
         # Qt creates the final NSWindow when the widget is shown.
-        self.window.windowHandle().windowStateChanged.connect(self.sync)
+        self.window.installEventFilter(self)
         self.sync()
+
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.Type.WindowStateChange:
+            self.sync()
+        return False
 
     def native_window(self):
         return objc.objc_object(c_void_p=int(self.window.winId())).window()
@@ -59,11 +64,22 @@ class Titlebar(QObject):
             native.setToolbar_(self.toolbar)
         fullscreen = self.window.isFullScreen()
         self.toolbar.setVisible_(not fullscreen)
-        inset = 0 if fullscreen else 84
+        if fullscreen:
+            self.inset = 0
+        else:
+            # Match the native button center and mirror its outer margin after zoom.
+            close = native.standardWindowButton_(AppKit.NSWindowCloseButton)
+            zoom = native.standardWindowButton_(AppKit.NSWindowZoomButton)
+            first = close.convertRect_toView_(close.bounds(), None)
+            last = zoom.convertRect_toView_(zoom.bounds(), None)
+            self.height = 2 * (native.frame().size.height - AppKit.NSMidY(first))
+            self.inset = AppKit.NSMaxX(last) + AppKit.NSMinX(first)
         self.page.runJavaScript(f"""
             if (window.a13nDesktop) {{
-                window.a13nDesktop.titlebar.insetLeft = {inset};
-                document.documentElement.style.setProperty("--desktop-titlebar-inset-left", "{inset}px");
+                window.a13nDesktop.titlebar.height = {self.height};
+                window.a13nDesktop.titlebar.insetLeft = {self.inset};
+                document.documentElement.style.setProperty("--desktop-titlebar-height", "{self.height}px");
+                document.documentElement.style.setProperty("--desktop-titlebar-inset-left", "{self.inset}px");
             }}
         """)
 
@@ -270,7 +286,8 @@ def create_window(url: str, browser_profile: QWebEngineProfile, peer: socket.soc
     bridge = BrowserBridge(browser_profile, workbench)
     BrowserTools(peer, bridge)
     channel.registerObject("browser", bridge)
-    channel.registerObject("titlebar", Titlebar(window, page))
+    titlebar = Titlebar(window, page)
+    channel.registerObject("titlebar", titlebar)
     page.setWebChannel(channel)
 
     source = QFile(":/qtwebchannel/qwebchannel.js")
@@ -279,12 +296,13 @@ def create_window(url: str, browser_profile: QWebEngineProfile, peer: socket.soc
     script = QWebEngineScript()
     script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
     script.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)
-    height = 40 if AppKit.NSProcessInfo.processInfo().isOperatingSystemAtLeastVersion_((26, 0, 0)) else 38
+    window.show()
+    titlebar.attach()
     script.setSourceCode(
         bytes(source.readAll()).decode()
         + f"""
         window.a13nDesktop = {{
-          platform: "darwin", titlebar: {{layout: "integrated", height: {height}, insetLeft: 84}},
+          platform: "darwin", titlebar: {{layout: "integrated", height: {titlebar.height}, insetLeft: {titlebar.inset}}},
         }};
         """
         + """
@@ -333,8 +351,6 @@ def run(root: Path, *, on_start=None) -> None:
         monitor = QTimer(window)
         monitor.timeout.connect(check_server)
         monitor.start(500)
-        window.show()
-        window.findChild(Titlebar).attach()
         if on_start:
             QTimer.singleShot(0, lambda: on_start(window))
         result = app.exec()

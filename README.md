@@ -6,7 +6,7 @@ a13n Desktop runs [a13n Harness UI](https://github.com/converge-ai-labs/agent-fo
 
 ## Getting started
 
-Install [uv](https://docs.astral.sh/uv/) and run the following commands from the repository root. Building from source on macOS requires Xcode or Command Line Tools with macOS SDK 26 or newer. Check the selected SDK with `xcrun --sdk macosx --show-sdk-version`. The macOS wheel includes a universal launcher for Apple silicon and Intel.
+Install [uv](https://docs.astral.sh/uv/) and run the following commands from the repository root.
 
 ```sh
 uv tool install --python 3.13 .
