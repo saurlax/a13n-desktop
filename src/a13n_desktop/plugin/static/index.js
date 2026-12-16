@@ -1,6 +1,8 @@
+import { BrowserTab } from "./browser.js";
 import { Button, createElement, defineApp, useHostContext } from "@a13n/harness-ui";
 
 function togglePin() {
+  if (window.a13nQtBrowser) return window.a13nQtBrowser.then(bridge => bridge.togglePin());
   const state = window.pywebview.state;
   const id = crypto.randomUUID();
   return new Promise((resolve, reject) => {
@@ -28,7 +30,18 @@ function WindowSettings() {
   );
 }
 
-export default defineApp(window.pywebview?.state ? {
+const qtBrowser = {
+  workbenchTabs: [{
+    id: "browser",
+    label: { en: "Local browser", "zh-CN": "本地浏览器" },
+    icon: "compass",
+    singleton: false,
+    component: BrowserTab,
+  }],
+};
+
+export default defineApp(window.pywebview?.state || window.a13nQtBrowser ? {
+  ...(window.a13nQtBrowser ? qtBrowser : {}),
   settings: [{
     id: "window",
     label: { en: "Desktop window", "zh-CN": "桌面窗口" },

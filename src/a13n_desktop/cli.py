@@ -1,4 +1,4 @@
-"""Open the authenticated workbench in the operating system's WebView."""
+"""Open the a13n Desktop workbench."""
 
 import argparse
 import sys
@@ -6,18 +6,9 @@ from pathlib import Path
 from threading import Event, Lock, Thread
 from urllib.parse import urlsplit
 
-import webview
 from platformdirs import user_data_path
 
 from .runtime import serve
-from .titlebar import (
-    mac_titlebar_double_click,
-    open_windows_workbench,
-    perform_window_action,
-    prepare_mac,
-    prepare_windows,
-    set_window_on_top,
-)
 
 
 def main() -> None:
@@ -30,6 +21,20 @@ def main() -> None:
 
 
 def run(profile: Path, *, on_start=None) -> None:
+    if sys.platform == "darwin":
+        from .qt_browser import run as run_qt
+
+        return run_qt(profile, on_start=on_start)
+
+    import webview
+
+    from .titlebar import (
+        open_windows_workbench,
+        perform_window_action,
+        prepare_windows,
+        set_window_on_top,
+    )
+
     with serve(profile) as (url, child):
         origin = urlsplit(url)
         window = webview.create_window(
@@ -37,12 +42,9 @@ def run(profile: Path, *, on_start=None) -> None:
             None if sys.platform == "win32" else url,
             width=1280,
             height=840,
-            frameless=sys.platform == "darwin",
             easy_drag=False,
         )
-        if sys.platform == "darwin":
-            prepare_mac(window, url)
-        elif sys.platform == "win32":
+        if sys.platform == "win32":
             prepare_windows(window)
 
         # pywebview's exposed functions require dynamic JS evaluation, blocked by HUI's CSP.
@@ -52,25 +54,17 @@ def run(profile: Path, *, on_start=None) -> None:
             if event != "change":
                 return
             is_pin = key == "pinRequest" and isinstance(value, str)
-            is_mac_dblclick = (
-                sys.platform == "darwin"
-                and key == "titlebarDoubleClick"
-                and isinstance(value, str)
-            )
             is_win_action = (
                 sys.platform == "win32"
                 and key == "windowAction"
                 and isinstance(value, dict)
                 and isinstance(value.get("action"), str)
             )
-            if not (is_pin or is_mac_dblclick or is_win_action):
+            if not (is_pin or is_win_action):
                 return
             with request_lock:
                 current = urlsplit(str(window.get_current_url() or ""))
                 if (current.scheme, current.netloc) != (origin.scheme, origin.netloc):
-                    return
-                if is_mac_dblclick:
-                    mac_titlebar_double_click(window)
                     return
                 if is_win_action:
                     perform_window_action(window, value["action"])

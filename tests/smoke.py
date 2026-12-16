@@ -11,47 +11,130 @@ from a13n_desktop.cli import run
 def native_pinned(window):
     if sys.platform == "win32":
         return bool(window.native.TopMost)
-    return bool(window.native.level())
+    from PySide6.QtCore import Qt
+
+    return bool(window.windowFlags() & Qt.WindowType.WindowStaysOnTopHint)
+
+
+def qt_script(window, script):
+    from PySide6.QtCore import QEventLoop, QTimer
+
+    from a13n_desktop.qt_browser import WorkbenchPage
+
+    loop = QEventLoop()
+    values = []
+
+    def receive(value):
+        values.append(value)
+        loop.quit()
+
+    window.findChild(WorkbenchPage).runJavaScript(script, 0, receive)
+    QTimer.singleShot(5000, loop, loop.quit)
+    loop.exec()
+    if not values:
+        raise TimeoutError("Qt WebEngine did not respond")
+    return values[0]
+
+
+def check_mac_titlebar(window):
+    import AppKit
+
+    from a13n_desktop.qt_browser import Titlebar
+
+    native = window.findChild(Titlebar).native_window()
+    assert native.titleVisibility() == AppKit.NSWindowTitleHidden
+    center = qt_script(window, """
+        parseFloat(getComputedStyle(document.documentElement)
+          .getPropertyValue('--desktop-titlebar-height')) / 2
+    """)
+    inset = qt_script(window, "window.a13nDesktop.titlebar.insetLeft")
+    for kind in (AppKit.NSWindowCloseButton, AppKit.NSWindowMiniaturizeButton, AppKit.NSWindowZoomButton):
+        button = native.standardWindowButton_(kind)
+        rect = button.convertRect_toView_(button.bounds(), None)
+        top_center = native.frame().size.height - rect.origin.y - rect.size.height / 2
+        assert abs(top_center - center) < 0.5, (top_center, center)
+        assert rect.origin.x + rect.size.width < inset
+
+
+def check_browser_tabs(window):
+    from a13n_desktop.qt_browser import BrowserBridge
+
+    bridge = window.findChild(BrowserBridge)
+    bridge.activate("first")
+    first = bridge.browser
+    bridge.position("first", "chat", 10, 10, 210, 110)
+    assert first.isVisible()
+    bridge.activate("second")
+    second = bridge.browser
+    assert second is not first and first.isHidden()
+    assert second.page().profile() == first.page().profile()
+    assert not bridge.thread
+    bridge.position("second", "chat", 10, 10, 210, 110)
+    # A delayed cleanup from the previous panel must not hide the new page.
+    bridge.position("first", "", 0, 0, 0, 0)
+    assert second.isVisible() and bridge.thread == "chat"
+    bridge.activate("first")
+    assert bridge.browser is first and second.isHidden()
+    bridge.release("second")
+    assert bridge.browser is first and "second" not in bridge.tabs
+    bridge.release("first")
+    assert bridge.browser is None and not bridge.thread
 
 
 def check(window):
     try:
-        if not window.events.loaded.wait(30):
-            raise TimeoutError("WebView did not load")
-        assert window.run_js("window.a13nDesktop?.platform") == sys.platform
+        if sys.platform == "darwin":
+            def run_js(script):
+                return qt_script(window, script)
+
+            wait_for(lambda: run_js("!!window.a13nQtBrowser"))
+        else:
+            if not window.events.loaded.wait(30):
+                raise TimeoutError("WebView did not load")
+            run_js = window.run_js
+        assert run_js("window.a13nDesktop?.platform") == sys.platform
         layout = "standalone" if sys.platform == "win32" else "integrated"
-        assert window.run_js("window.a13nDesktop?.titlebar?.layout") == layout
+        assert run_js("window.a13nDesktop?.titlebar?.layout") == layout
         wait_for(
-            lambda: window.run_js("""
+            lambda: run_js("""
               document.querySelector('[data-harness-region="shell"]')?.dataset.titlebarLayout
             """) == layout
         )
         # run_js executes the script directly. evaluate_js requires unsafe-eval.
         wait_for(
-            lambda: window.run_js("""
+            lambda: run_js("""
           window.pluginUrl = performance.getEntriesByType("resource").find(({name}) =>
             name.includes("/a13n-desktop/assets/") && name.endsWith("/index.js"))?.name
         """)
         )
-        window.run_js("""
+        run_js("""
           import(window.pluginUrl).then(({default: app}) => {
+            window.hasLocalBrowser = app.workbenchTabs?.some(t => t.id === "browser" && t.singleton === false);
             window.testToggle = app.exports.find(e => e.capability === "window.togglePin").handler;
           })
         """)
-        wait_for(lambda: window.run_js("typeof window.testToggle === 'function'"))
+        wait_for(lambda: run_js("typeof window.testToggle === 'function'"))
+        if sys.platform == "darwin":
+            assert run_js("window.hasLocalBrowser") is True
+            check_browser_tabs(window)
         for pinned in (True, False):
-            window.run_js(
+            run_js(
                 "window.result = null; window.testToggle().then(v => window.result = v)"
             )
             wait_for(
                 lambda expected=pinned: (
-                    window.run_js("window.result") is expected
+                    run_js("window.result") is expected
                     and native_pinned(window) is expected
                 )
             )
+            if sys.platform == "darwin":
+                check_mac_titlebar(window)
         results.append(True)
     finally:
-        window.destroy()
+        if sys.platform == "darwin":
+            window.close()
+        else:
+            window.destroy()
 
 
 def wait_for(predicate):
