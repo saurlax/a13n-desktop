@@ -61,6 +61,18 @@ uv run --locked --managed-python --python 3.13 scripts/build_windows.py
 
 Keep the `runtime` folder next to the executable when moving the app. The bundle runs without uv or the source checkout and keeps the Qt DLLs required by the workbench, WebEngine, and the selected plugins.
 
+### Build a Windows installer
+
+Build the portable app first, then install [Inno Setup](https://jrsoftware.org/inno-setup). With `ISCC.exe` on `PATH`, run the following command.
+
+```powershell
+uv run --locked --managed-python --python 3.13 scripts/build_windows_installer.py
+```
+
+Use `--iscc "C:\path\to\ISCC.exe"` if the compiler is outside `PATH`. The script creates `dist/a13n-desktop-<version>-windows-<arch>-setup.exe`.
+
+Setup installs for the current user under `%LOCALAPPDATA%\Programs\a13n Desktop` by default and adds a Start menu shortcut. Uninstall from **Settings → Apps → Installed apps**. User profiles and conversations stay in the desktop data directory.
+
 ## Technical references
 
 - [HUI App Plugin contract](https://github.com/converge-ai-labs/agent-foundation/blob/main/spec/a13n-harness-ui/15-app-plugins.md)

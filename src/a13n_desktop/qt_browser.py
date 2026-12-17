@@ -442,7 +442,8 @@ def run(root: Path, *, on_start=None) -> None:
         profile.setPersistentStoragePath(str(root / "browser" / "storage"))
         profile.setCachePath(str(root / "browser" / "cache"))
         window, workbench = create_window(url, profile, peer)
-        deadline = monotonic() + 60
+        # A fresh Windows installation can spend over a minute importing HUI.
+        deadline = monotonic() + (120 if sys.platform == "win32" else 60)
         loading = False
         error = None
 
