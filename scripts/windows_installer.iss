@@ -20,10 +20,31 @@ SolidCompression=yes
 WizardStyle=modern
 RestartApplications=no
 
+[InstallDelete]
+Type: files; Name: "{app}\runtime\Lib\a13n-python.zip"
+Type: files; Name: "{app}\runtime\Lib\site-packages\a13n_bundle.pth"
+Type: files; Name: "{app}\runtime\Lib\site-packages\_a13n_bundle_imports.py"
+
 [Files]
 Source: "{#BundleDir}\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#BundleDir}\runtime\*"; DestDir: "{app}\runtime"; Excludes: "__pycache__"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#BundleDir}\runtime\*"; DestDir: "{app}\runtime"; Excludes: "__pycache__,a13n-python.zip,a13n_bundle.pth,_a13n_bundle_imports.py"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#BytecodeDir}\*"; DestDir: "{code:BytecodeDirectory}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#CacheConfig}"; DestDir: "{app}\runtime\Lib\site-packages"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"
+
+
+[Code]
+function BytecodeDirectory(Param: String): String;
+var
+  LibraryPath: String;
+begin
+  LibraryPath := ExpandConstant('{app}\runtime\Lib');
+  { Match CPython's pycache_prefix mirror, which omits the drive and root. }
+  if (Length(LibraryPath) >= 2) and (LibraryPath[2] = ':') then
+    Delete(LibraryPath, 1, 2);
+  while (Length(LibraryPath) > 0) and (LibraryPath[1] = '\') do
+    Delete(LibraryPath, 1, 1);
+  Result := ExpandConstant('{localappdata}\a13n-desktop\a13n-desktop\Cache\pycache\') + LibraryPath;
+end;
