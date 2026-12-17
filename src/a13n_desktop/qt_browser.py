@@ -14,7 +14,7 @@ from PySide6.QtNetwork import QLocalSocket, QTcpSocket
 from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineScript
 from PySide6.QtWebEngineWidgets import QWebEngineView
-from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QLabel, QStackedLayout, QWidget
 
 from .app_icon import load_app_icon
 from .runtime import serve
@@ -345,7 +345,7 @@ class BrowserTools(QObject):
             browser.page().runJavaScript(script, QWebEngineScript.ApplicationWorld.value, reply)
 
 
-def create_window(url: str, browser_profile: QWebEngineProfile, peer: socket.socket) -> QWidget:
+def create_window(url: str, browser_profile: QWebEngineProfile, peer: socket.socket) -> tuple[QWidget, QWebEngineView]:
     window = WindowsWorkbench() if sys.platform == "win32" else QWidget()
     window.setWindowTitle("a13n Desktop")
     client_area = Qt.WindowType.ExpandedClientAreaHint | Qt.WindowType.NoTitleBarBackgroundHint
@@ -365,8 +365,12 @@ def create_window(url: str, browser_profile: QWebEngineProfile, peer: socket.soc
     window.setAttribute(Qt.WidgetAttribute.WA_ContentsMarginsRespectsSafeArea, False)
     window.resize(1440, 880)
     window.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-    layout = QVBoxLayout(window)
+    layout = QStackedLayout(window)
     layout.setContentsMargins(0, 0, 0, 0)
+    splash = QLabel()
+    splash.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    splash.setPixmap(window.windowIcon().pixmap(96, 96))
+    layout.addWidget(splash)
     workbench = QWebEngineView()
     layout.addWidget(workbench)
     page = WorkbenchPage(url, workbench)
@@ -419,8 +423,8 @@ def create_window(url: str, browser_profile: QWebEngineProfile, peer: socket.soc
         """
     )
     page.scripts().insert(script)
-    workbench.load(QUrl(url))
-    return window
+    workbench.loadFinished.connect(lambda ok: layout.setCurrentWidget(workbench))
+    return window, workbench
 
 
 def run(root: Path, *, on_start=None) -> None:
@@ -432,25 +436,38 @@ def run(root: Path, *, on_start=None) -> None:
         svg.render(painter)
     app.setWindowIcon(QIcon(icon))
     peer, child_socket = socket.socketpair(socket.AF_INET if sys.platform == "win32" else socket.AF_UNIX)
-    with peer, child_socket, serve(root, child_socket) as (url, child):
+    with peer, child_socket, serve(root, child_socket) as (url, child, ready):
         child_socket.close()
         profile = QWebEngineProfile("browser")
         profile.setPersistentStoragePath(str(root / "browser" / "storage"))
         profile.setCachePath(str(root / "browser" / "cache"))
-        window = create_window(url, profile, peer)
+        window, workbench = create_window(url, profile, peer)
+        deadline = monotonic() + 60
+        loading = False
+        error = None
 
         def check_server():
+            nonlocal loading, error
             if child.poll() is not None:
+                phase = "unexpectedly" if loading else "during startup"
+                error = f"HUI exited {phase} ({child.returncode})."
+                window.close()
+            elif not loading and ready.is_set():
+                loading = True
+                monitor.setInterval(500)
+                workbench.load(QUrl(url))
+                if on_start:
+                    QTimer.singleShot(0, window, lambda: on_start(window))
+            elif not loading and monotonic() >= deadline:
+                error = "Timed out waiting for HUI. Check the server log above."
                 window.close()
 
         monitor = QTimer(window)
         monitor.timeout.connect(check_server)
-        monitor.start(500)
-        if on_start:
-            QTimer.singleShot(0, lambda: on_start(window))
+        monitor.start(50)
         result = app.exec()
         del profile  # Flush Chromium storage before releasing the Desktop profile lock.
-        if child.poll() is not None:
-            raise SystemExit(f"HUI exited unexpectedly ({child.returncode}).")
+        if error:
+            raise SystemExit(error)
         if result:
             raise SystemExit(result)
