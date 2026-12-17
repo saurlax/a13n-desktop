@@ -82,14 +82,44 @@ class Titlebar(QObject):
         super().__init__(window)
         self.window = window
         self.page = page
+        self.splash_press = None
 
-    def attach(self):
+    def attach(self, splash):
         self.window.installEventFilter(self)
         self.sync()
+        splash.installEventFilter(self)
 
     def eventFilter(self, obj, event):
-        if event.type() == QEvent.Type.WindowStateChange:
-            self.sync()
+        kind = event.type()
+        if obj is self.window:
+            if kind == QEvent.Type.WindowStateChange:
+                self.sync()
+            return False
+
+        # The splash receives Qt mouse events before the web workbench is visible.
+        left_button = Qt.MouseButton.LeftButton
+        if kind == QEvent.Type.MouseMove and self.splash_press is not None:
+            distance = (event.globalPosition() - self.splash_press).manhattanLength()
+            if event.buttons() & left_button and distance >= QApplication.startDragDistance():
+                self.splash_press = None
+                self.drag()
+                return True
+        elif kind == QEvent.Type.MouseButtonRelease and event.button() == left_button:
+            self.splash_press = None
+        elif (
+            kind in (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick)
+            and event.button() == left_button
+        ):
+            point = event.position()
+            left = self.metadata["insetLeft"]
+            right = obj.width() - self.metadata["insetRight"]
+            if left <= point.x() < right and 0 <= point.y() < self.metadata["height"]:
+                if kind == QEvent.Type.MouseButtonDblClick:
+                    self.splash_press = None
+                    self.doubleClick()
+                else:
+                    self.splash_press = event.globalPosition()
+                return True
         return False
 
     def metrics(self):
@@ -390,7 +420,7 @@ def create_window(url: str, browser_profile: QWebEngineProfile, peer: socket.soc
     script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
     script.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)
     window.show()
-    titlebar.attach()
+    titlebar.attach(splash)
     script.setSourceCode(
         bytes(source.readAll()).decode()
         + f"""
