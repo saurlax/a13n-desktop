@@ -50,6 +50,17 @@ PYTHONDONTWRITEBYTECODE=1 "dist/a13n Desktop.app/Contents/MacOS/a13n Desktop" -I
 
 The app runs without uv or the source checkout. Python caches imported modules under `~/Library/Caches/com.github.saurlax.a13n-desktop/pycache/<version>/` for subsequent launches. This local build has no Developer ID signature or notarization.
 
+### Build a local Windows app
+
+On Windows, use uv-managed CPython to bundle the interpreter, locked dependencies, and native application icon for the current architecture. Quit the previous build before rebuilding.
+
+```powershell
+uv run --locked --managed-python --python 3.13 scripts/build_windows.py
+& ".\dist\a13n Desktop\a13n Desktop.exe"
+```
+
+Keep the `runtime` folder next to the executable when moving the app. The bundle runs without uv or the source checkout and keeps the Qt DLLs required by the workbench, WebEngine, and the selected plugins.
+
 ## Technical references
 
 - [HUI App Plugin contract](https://github.com/converge-ai-labs/agent-foundation/blob/main/spec/a13n-harness-ui/15-app-plugins.md)

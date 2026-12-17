@@ -11,12 +11,12 @@ from uuid import uuid4
 from PySide6.QtCore import QEvent, QFile, QObject, Qt, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QIcon, QPainter, QPixmap
 from PySide6.QtNetwork import QLocalSocket, QTcpSocket
-from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineScript
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QLabel, QStackedLayout, QWidget
 
+from .app_icon import load_app_icon
 from .runtime import serve
 
 if sys.platform == "darwin":
@@ -429,7 +429,7 @@ def create_window(url: str, browser_profile: QWebEngineProfile, peer: socket.soc
 
 def run(root: Path, *, on_start=None) -> None:
     app = QApplication([sys.argv[0]])
-    svg = QSvgRenderer(str(Path(__file__).with_name("app-icon.svg")))
+    svg = load_app_icon()
     icon = QPixmap(svg.defaultSize())
     icon.fill(Qt.GlobalColor.transparent)
     with QPainter(icon) as painter:
