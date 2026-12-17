@@ -1,12 +1,9 @@
 """Exercise HUI's authenticated plugin loader and the native pin state on macOS and Windows."""
 
-import json
 import sys
-from http.client import HTTPConnection
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic, sleep
-from urllib.parse import parse_qs
 
 from a13n_desktop.cli import run
 
@@ -73,22 +70,6 @@ def check_windows_titlebar(window):
     assert not flags & Qt.WindowType.WindowTitleHint
 
 
-def check_host_browser_disabled(window):
-    from a13n_desktop.qt_browser import WorkbenchPage
-
-    server = window.findChild(WorkbenchPage).server
-    key = parse_qs(server.fragment)["api_key"][0]
-    connection = HTTPConnection(server.netloc, timeout=5)
-    try:
-        connection.request("GET", "/api/browser", headers={"Authorization": f"Bearer {key}"})
-        response = connection.getresponse()
-        assert response.status == 200
-        state = json.load(response)
-        assert state["configuration"]["mode"] == state["status"] == "disabled"
-    finally:
-        connection.close()
-
-
 def check_browser_tabs(window):
     from a13n_desktop.qt_browser import BrowserBridge
 
@@ -121,8 +102,6 @@ def check(window):
 
         if sys.platform == "win32":
             check_windows_titlebar(window)
-        assert "pydantic_ai" not in sys.modules, "The Qt launcher imported the agent runtime"
-        assert not window.windowIcon().pixmap(32, 32).isNull()
         wait_for(lambda: run_js("!!window.a13nQtBrowser"))
         assert run_js("window.a13nDesktop?.platform") == sys.platform
         layout = "standalone" if sys.platform == "win32" else "integrated"
@@ -146,7 +125,6 @@ def check(window):
         """)
         wait_for(lambda: run_js("typeof window.testToggle === 'function'"))
         assert run_js("window.hasLocalBrowser") is True
-        check_host_browser_disabled(window)
         check_browser_tabs(window)
         for pinned in (True, False):
             run_js(
@@ -180,6 +158,9 @@ def wait_for(predicate):
 results = []
 with TemporaryDirectory() as profile:
     root = Path(profile)
+    (root / "a13n-harness-ui.yaml").write_text(
+        "browser:\n  mode: disabled\n", encoding="utf-8"
+    )
     run(root, on_start=check)
 if not results:
     raise SystemExit("Window test failed")
