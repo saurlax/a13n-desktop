@@ -6,11 +6,11 @@ import struct
 import subprocess
 import sys
 from importlib.metadata import distributions
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from tempfile import TemporaryDirectory
-from zipfile import ZipFile
+from build_windows import NAME, ROOT, icon_resources
 
-from build_windows import ARCHIVE_NAME, NAME, ROOT, icon_resources
+CACHE_SUBDIR = r"a13n-desktop\a13n-desktop\Cache\pycache"
 
 
 def bundle_architecture(executable: Path) -> tuple[str, str]:
@@ -36,27 +36,6 @@ def write_setup_icon(path: Path) -> None:
     path.write_bytes(entries + b"".join(data for _, _, data in images))
 
 
-def stage_bytecode(runtime: Path, destination: Path) -> None:
-    cache_tag = subprocess.check_output(
-        [runtime / "python.exe", "-IBS", "-c", "import sys; print(sys.implementation.cache_tag)"],
-        text=True,
-    ).strip()
-    with ZipFile(runtime / "Lib" / ARCHIVE_NAME) as archive:
-        for member in archive.infolist():
-            source = PurePosixPath(member.filename)
-            if (
-                source.is_absolute()
-                or ".." in source.parts
-                or source.suffix != ".pyc"
-                or any(":" in part or "\\" in part for part in source.parts)
-            ):
-                raise ValueError(f"Invalid bundled bytecode path: {source}")
-            # A pycache_prefix mirrors source directories without __pycache__.
-            target = destination.joinpath(*source.parts).with_suffix(f".{cache_tag}.pyc")
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(archive.read(member))
-
-
 def build(compiler: Path, dist: Path) -> Path:
     bundle = dist / NAME
     executable = bundle / f"{NAME}.exe"
@@ -66,7 +45,7 @@ def build(compiler: Path, dist: Path) -> Path:
         (package.version for package in distributions(name="a13n-desktop", path=[packages])),
         None,
     )
-    if not executable.is_file() or version is None or not (runtime / "Lib" / ARCHIVE_NAME).is_file():
+    if not executable.is_file() or version is None:
         raise SystemExit("Build the portable app with scripts/build_windows.py first.")
     arch, allowed = bundle_architecture(executable)
     filename = f"a13n-desktop-{version}-windows-{arch}-setup"
@@ -74,19 +53,17 @@ def build(compiler: Path, dist: Path) -> Path:
         stage = Path(temporary)
         icon = stage / "setup.ico"
         write_setup_icon(icon)
-        bytecode = stage / "bytecode"
-        stage_bytecode(runtime, bytecode)
         cache_config = stage / "a13n_desktop_cache.pth"
         cache_config.write_text(
             'import os, sys; sys.pycache_prefix = sys.pycache_prefix or '
-            'os.path.join(os.environ["LOCALAPPDATA"], "a13n-desktop", "a13n-desktop", "Cache", "pycache")\n',
+            f'os.path.join(os.environ["LOCALAPPDATA"], {CACHE_SUBDIR!r})\n',
             encoding="utf-8",
         )
         subprocess.run(
             [
                 compiler, "/Qp", f"/O{stage}", f"/F{filename}", f"/DAppVersion={version}",
                 f"/DAppArchitecture={allowed}", f"/DBundleDir={bundle}", f"/DSetupIcon={icon}",
-                f"/DCacheConfig={cache_config}", f"/DBytecodeDir={bytecode}",
+                f"/DCacheConfig={cache_config}", f"/DCacheSubdir={CACHE_SUBDIR}",
                 ROOT / "scripts/windows_installer.iss",
             ],
             check=True,

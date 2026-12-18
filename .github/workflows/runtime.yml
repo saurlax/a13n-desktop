@@ -36,7 +36,7 @@ jobs:
         run: |
           $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (!(Test-Path $compiler)) { choco install innosetup -y --no-progress }
-          uv run --locked --managed-python --python 3.13 scripts/build_windows.py
+          uv run --locked --managed-python --python 3.13 scripts/build_windows.py --for-installer
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & ".\dist\a13n Desktop\runtime\python.exe" -IB -c "from a13n_desktop import definition, qt_browser"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

@@ -25,7 +25,7 @@ Closing the window stops the local HUI server and can interrupt active runs.
 
 In a packaged app, choose **Settings → Desktop window → Update Desktop and HUI** and confirm the native prompt. Keep the window open until the result appears. Restart Desktop after a successful update. You can also run `"$HOME/Applications/a13n Desktop.app/Contents/MacOS/launch" --update` on macOS or `& ".\runtime\python.exe" -I -m a13n_desktop.update` from the Windows installation directory.
 
-The bundled uv copies the current application into a staging environment, resolves compatible wheels from PyPI and checks dependencies and imports before switching the next launch. Qt and Python stay in the bundle. Updates apply to all profiles of the same installer version and architecture. A failed check leaves the active environment intact. A subsequent update removes unused environments for that installer version. Download a new installer for changes to Python, Qt, uv, the bootstrap or native resources.
+The bundled uv copies the current application into a staging environment, resolves compatible wheels from PyPI and checks dependencies, verifies imports, and precompiles Python modules before switching the next launch. Qt and Python stay in the bundle. Updates apply to all profiles of the same installer version and architecture. A failed check leaves the active environment intact. A subsequent update removes unused environments for that installer version. Download a new installer for changes to Python, Qt, uv, the bootstrap or native resources.
 
 After quitting all copies of Desktop, you can remove obsolete installer versions under `~/Library/Application Support/a13n-desktop/updates/` or `%LOCALAPPDATA%\a13n-desktop\updates\`. Keep the current version's directory. HUI data migrations may require the newer code.
 
@@ -87,15 +87,16 @@ Keep the `runtime` folder next to the executable when moving the app. The bundle
 
 ### Build a Windows installer
 
-Build the portable app first, then install [Inno Setup](https://jrsoftware.org/inno-setup). With `ISCC.exe` on `PATH`, run the following command.
+Install [Inno Setup](https://jrsoftware.org/inno-setup), then build the Windows bundle and installer. With `ISCC.exe` on `PATH`, run the following commands.
 
 ```powershell
+uv run --locked --managed-python --python 3.13 scripts/build_windows.py --for-installer
 uv run --locked --managed-python --python 3.13 scripts/build_windows_installer.py
 ```
 
 Use `--iscc "C:\path\to\ISCC.exe"` if the compiler is outside `PATH`. The script creates `dist/a13n-desktop-<version>-windows-<arch>-setup.exe`.
 
-Setup installs for the current user under `%LOCALAPPDATA%\Programs\a13n Desktop` by default and adds a Start menu shortcut. Uninstall from **Settings → Apps → Installed apps**. User profiles and conversations stay in the desktop data directory.
+Setup compiles Python bytecode into the user's cache after copying the files. It installs for the current user under `%LOCALAPPDATA%\Programs\a13n Desktop` by default and adds a Start menu shortcut. Uninstall from **Settings → Apps → Installed apps**. User profiles and conversations stay in the desktop data directory.
 
 ## Releases
 

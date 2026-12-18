@@ -6,12 +6,22 @@ import shutil
 import subprocess
 import sys
 from importlib.metadata import distributions, version
+from importlib.util import cache_from_source
 from pathlib import Path
 from uuid import uuid4
 
 from filelock import FileLock, Timeout
 
 PROJECTS = ("a13n-desktop", "a13n-harness-ui")
+
+
+def remove_generation(directory: Path) -> None:
+    if sys.pycache_prefix:
+        # The mirrored cache is outside the generation's environment.
+        cache = Path(cache_from_source(str(directory / "placeholder.py"))).parent
+        if cache.is_dir():
+            shutil.rmtree(cache)
+    shutil.rmtree(directory)
 
 
 def remove_unused(runtime):
@@ -26,7 +36,7 @@ def remove_unused(runtime):
                     pass
         except Timeout:
             continue
-        shutil.rmtree(directory)
+        remove_generation(directory)
 
 
 def prepare(runtime, stage: Path) -> str | None:
@@ -70,6 +80,13 @@ def prepare(runtime, stage: Path) -> str | None:
         "from a13n_desktop import definition, qt_browser; from a13n_desktop.cli import main; "
         "from a13n_desktop.plugin.tools import rules; import a13n_harness_ui",
     ], check=True)
+    interpreter = [sys.executable, "-I", "-S"]
+    if sys.pycache_prefix:
+        interpreter.extend(["-X", f"pycache_prefix={sys.pycache_prefix}"])
+    subprocess.run([
+        *interpreter, "-m", "compileall", "-q",
+        "--invalidation-mode", "timestamp", "-x", r"[\\/](tests|__pycache__)[\\/]", str(packages),
+    ], check=True)
     return f"Desktop {target[PROJECTS[0]]}, HUI {target[PROJECTS[1]]}"
 
 
@@ -90,7 +107,7 @@ def update(runtime) -> str:
             return f"Installed {result}. Restart Desktop to apply."
         finally:
             if stage.exists() and runtime.selected() != stage.name:
-                shutil.rmtree(stage)
+                remove_generation(stage)
 
 
 def main():

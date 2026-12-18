@@ -27,13 +27,15 @@ Type: files; Name: "{app}\runtime\Lib\a13n-python.zip"
 
 [Files]
 Source: "{#BundleDir}\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#BundleDir}\runtime\*"; DestDir: "{app}\runtime"; Excludes: "__pycache__,a13n-python.zip,a13n_bundle.pth,_a13n_bundle_imports.py"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "{#BytecodeDir}\*"; DestDir: "{code:BytecodeDirectory}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#BundleDir}\runtime\*"; DestDir: "{app}\runtime"; Excludes: "__pycache__,*.pyc,a13n-python.zip,a13n_bundle.pth,_a13n_bundle_imports.py"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#CacheConfig}"; DestDir: "{app}\runtime\Lib\site-packages"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"
 
+
+[UninstallDelete]
+Type: filesandordirs; Name: "{code:BytecodeDirectory}"
 
 [Code]
 function HasDesktopPackages: Boolean;
@@ -41,6 +43,11 @@ begin
   Result := FileExists(ExpandConstant('{app}\{#AppExe}')) and
     (FileExists(ExpandConstant('{app}\runtime\Lib\site-packages\desktop.pth')) or
      FileExists(ExpandConstant('{app}\runtime\Lib\site-packages\a13n_desktop\cli.py')));
+end;
+
+function CachePrefix: String;
+begin
+  Result := ExpandConstant('{localappdata}\{#CacheSubdir}');
 end;
 
 function BytecodeDirectory(Param: String): String;
@@ -53,5 +60,28 @@ begin
     Delete(LibraryPath, 1, 2);
   while (Length(LibraryPath) > 0) and (LibraryPath[1] = '\') do
     Delete(LibraryPath, 1, 1);
-  Result := ExpandConstant('{localappdata}\a13n-desktop\a13n-desktop\Cache\pycache\') + LibraryPath;
+  Result := CachePrefix + '\' + LibraryPath;
+end;
+
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  RuntimePath, Params: String;
+  ResultCode: Integer;
+begin
+  if CurStep <> ssPostInstall then
+    Exit;
+
+  WizardForm.StatusLabel.Caption := 'Preparing Python bytecode cache...';
+  RuntimePath := ExpandConstant('{app}\runtime');
+  Params := '-IS -X ' + AddQuotes('pycache_prefix=' + CachePrefix) +
+    ' -m compileall -q -f --invalidation-mode timestamp' +
+    ' -x "[\\/](tests|__pycache__)[\\/]" ' + AddQuotes(RuntimePath + '\Lib');
+  if not Exec(RuntimePath + '\python.exe', Params, RuntimePath, SW_HIDE,
+    ewWaitUntilTerminated, ResultCode) then
+    Log('Could not start Python bytecode compilation: ' + SysErrorMessage(ResultCode))
+  else if ResultCode <> 0 then
+    Log(Format('Python bytecode compilation exited with code %d. Missing caches will be created on demand.', [ResultCode]))
+  else
+    Log('Prepared the Python bytecode cache.');
 end;

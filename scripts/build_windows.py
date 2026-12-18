@@ -1,5 +1,6 @@
 """Build a local Windows app with uv's relocatable CPython distribution."""
 
+import argparse
 import os
 import py_compile
 import shutil
@@ -212,7 +213,7 @@ def bundle_bytecode(stage: Path, library: Path, packages: Path) -> None:
     )
 
 
-def build(stage: Path) -> Path:
+def build(stage: Path, *, for_installer: bool = False) -> Path:
     app = stage / NAME
     runtime = app / "runtime"
     runtime.mkdir(parents=True)
@@ -244,17 +245,21 @@ def build(stage: Path) -> Path:
     (env / "Lib/site-packages").rename(packages)
     trim_qt(packages / "PySide6")
     bundle_runtime(packages)
-    bundle_bytecode(stage, runtime / "Lib", packages)
+    if not for_installer:
+        bundle_bytecode(stage, runtime / "Lib", packages)
     return app
 
 
 if __name__ == "__main__":
     if sys.platform != "win32":
         raise SystemExit("Build on Windows with uv run --managed-python --python 3.13")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--for-installer", action="store_true", help="Leave bytecode compilation to Setup")
+    args = parser.parse_args()
     dist = ROOT / "dist"
     dist.mkdir(exist_ok=True)
     with TemporaryDirectory(dir=dist) as tmp:
-        app = build(Path(tmp))
+        app = build(Path(tmp), for_installer=args.for_installer)
         output = dist / app.name
         if output.exists():
             if output.resolve().parent != dist.resolve():

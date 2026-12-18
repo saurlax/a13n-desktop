@@ -311,9 +311,10 @@ class BrowserBridge(QObject):
             lambda error: finished(1) if error == QProcess.ProcessError.FailedToStart else None
         )
         generation = sys.modules["_desktop_runtime"].generation
-        self.updater.start(sys.executable, [
-            "-I", "-B", "-X", "utf8", "-X", f"desktop_env={generation}", "-m", "a13n_desktop.update",
-        ])
+        args = ["-I", "-B", "-X", "utf8", "-X", f"desktop_env={generation}"]
+        if sys.pycache_prefix:
+            args.extend(["-X", f"pycache_prefix={sys.pycache_prefix}"])
+        self.updater.start(sys.executable, [*args, "-m", "a13n_desktop.update"])
 
     @Slot(result=bool)
     def togglePin(self):
