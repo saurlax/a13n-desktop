@@ -21,9 +21,9 @@ WizardStyle=modern
 RestartApplications=no
 
 [InstallDelete]
+; Remove the previous private packages, including pre-split modules and old Qt metadata.
+Type: filesandordirs; Name: "{app}\runtime\Lib\site-packages"; Check: HasDesktopPackages
 Type: files; Name: "{app}\runtime\Lib\a13n-python.zip"
-Type: files; Name: "{app}\runtime\Lib\site-packages\a13n_bundle.pth"
-Type: files; Name: "{app}\runtime\Lib\site-packages\_a13n_bundle_imports.py"
 
 [Files]
 Source: "{#BundleDir}\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
@@ -36,6 +36,13 @@ Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{ap
 
 
 [Code]
+function HasDesktopPackages: Boolean;
+begin
+  Result := FileExists(ExpandConstant('{app}\{#AppExe}')) and
+    (FileExists(ExpandConstant('{app}\runtime\Lib\site-packages\desktop.pth')) or
+     FileExists(ExpandConstant('{app}\runtime\Lib\site-packages\a13n_desktop\cli.py')));
+end;
+
 function BytecodeDirectory(Param: String): String;
 var
   LibraryPath: String;

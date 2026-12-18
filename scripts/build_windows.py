@@ -16,6 +16,7 @@ from PySide6.QtCore import QByteArray, QBuffer, QIODevice, Qt
 from PySide6.QtGui import QImage, QPainter
 
 from a13n_desktop.app_icon import load_app_icon
+from bundle_runtime import bundle_runtime
 from windows_bundle_imports import ARCHIVE_NAME
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -242,6 +243,7 @@ def build(stage: Path) -> Path:
     packages = runtime / "Lib/site-packages"
     (env / "Lib/site-packages").rename(packages)
     trim_qt(packages / "PySide6")
+    bundle_runtime(packages)
     bundle_bytecode(stage, runtime / "Lib", packages)
     return app
 

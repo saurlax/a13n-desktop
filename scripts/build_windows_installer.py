@@ -61,7 +61,7 @@ def build(compiler: Path, dist: Path) -> Path:
     bundle = dist / NAME
     executable = bundle / f"{NAME}.exe"
     runtime = bundle / "runtime"
-    packages = runtime / "Lib/site-packages"
+    packages = runtime / "Lib/site-packages/seed"
     version = next(
         (package.version for package in distributions(name="a13n-desktop", path=[packages])),
         None,

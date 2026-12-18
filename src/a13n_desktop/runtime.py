@@ -30,6 +30,8 @@ def serve(profile: Path, browser: socket.socket) -> Iterator[tuple[str, subproce
         key = secrets.token_hex(32)
         windows = sys.platform == "win32"
         command = [sys.executable]
+        if "_desktop_runtime" in sys.modules:
+            command.extend(["-I", "-X", "utf8", "-X", f"desktop_env={sys.modules['_desktop_runtime'].generation}"])
         if sys.pycache_prefix:
             command.extend(["-X", f"pycache_prefix={sys.pycache_prefix}"])
         command.extend([
