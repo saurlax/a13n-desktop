@@ -1,14 +1,9 @@
-"""HUI discovers this metadata without importing the desktop GUI."""
+"""Keep the Qt launcher independent of the HUI plugin import graph."""
 
-from importlib.metadata import version
 
-from a13n_harness_ui.app_plugin_types import AppPluginDefinition, FrontendAssets
+def __getattr__(name: str):
+    if name == "definition":
+        from .plugin import definition
 
-definition = AppPluginDefinition(
-    app_id="a13n-desktop",
-    name="a13n Desktop",
-    version=version("a13n-desktop"),
-    runtime_ref="a13n_desktop.plugin.tools:rules",
-    web_ref="a13n_desktop.plugin.backend:backend",
-    frontend=FrontendAssets(package="a13n_desktop.plugin", directory="static", entry="index.js"),
-)
+        return definition
+    raise AttributeError(name)

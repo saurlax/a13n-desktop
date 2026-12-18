@@ -8,9 +8,13 @@ function togglePin() {
 function WindowSettings() {
   const { language } = useHostContext();
   return createElement(
-    Button,
-    { onClick: togglePin },
-    language.startsWith("zh") ? "切换窗口置顶" : "Toggle always on top",
+    "div",
+    null,
+    createElement(Button, { onClick: togglePin },
+      language.startsWith("zh") ? "切换窗口置顶" : "Toggle always on top"),
+    window.a13nDesktop?.packaged && createElement(Button, {
+      onClick: () => window.a13nQtBrowser.then(bridge => bridge.updateDesktop()),
+    }, language.startsWith("zh") ? "更新 Desktop 和 HUI" : "Update Desktop and HUI"),
   );
 }
 
