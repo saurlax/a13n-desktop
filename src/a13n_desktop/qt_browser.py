@@ -8,13 +8,13 @@ from time import monotonic
 from urllib.parse import urlsplit
 from uuid import uuid4
 
-from PySide6.QtCore import QEvent, QFile, QObject, Qt, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import QEvent, QFile, QObject, QProcess, Qt, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QIcon, QPainter, QPixmap
 from PySide6.QtNetwork import QLocalSocket, QTcpSocket
 from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineScript
 from PySide6.QtWebEngineWidgets import QWebEngineView
-from PySide6.QtWidgets import QApplication, QLabel, QStackedLayout, QWidget
+from PySide6.QtWidgets import QApplication, QLabel, QMessageBox, QStackedLayout, QWidget
 
 from .app_icon import load_app_icon
 from .runtime import serve
@@ -82,14 +82,44 @@ class Titlebar(QObject):
         super().__init__(window)
         self.window = window
         self.page = page
+        self.splash_press = None
 
-    def attach(self):
+    def attach(self, splash):
         self.window.installEventFilter(self)
         self.sync()
+        splash.installEventFilter(self)
 
     def eventFilter(self, obj, event):
-        if event.type() == QEvent.Type.WindowStateChange:
-            self.sync()
+        kind = event.type()
+        if obj is self.window:
+            if kind == QEvent.Type.WindowStateChange:
+                self.sync()
+            return False
+
+        # The splash receives Qt mouse events before the web workbench is visible.
+        left_button = Qt.MouseButton.LeftButton
+        if kind == QEvent.Type.MouseMove and self.splash_press is not None:
+            distance = (event.globalPosition() - self.splash_press).manhattanLength()
+            if event.buttons() & left_button and distance >= QApplication.startDragDistance():
+                self.splash_press = None
+                self.drag()
+                return True
+        elif kind == QEvent.Type.MouseButtonRelease and event.button() == left_button:
+            self.splash_press = None
+        elif (
+            kind in (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick)
+            and event.button() == left_button
+        ):
+            point = event.position()
+            left = self.metadata["insetLeft"]
+            right = obj.width() - self.metadata["insetRight"]
+            if left <= point.x() < right and 0 <= point.y() < self.metadata["height"]:
+                if kind == QEvent.Type.MouseButtonDblClick:
+                    self.splash_press = None
+                    self.doubleClick()
+                else:
+                    self.splash_press = event.globalPosition()
+                return True
         return False
 
     def metrics(self):
@@ -249,6 +279,42 @@ class BrowserBridge(QObject):
             "loading": browser.page().isLoading(),
         })
 
+    @Slot()
+    def updateDesktop(self):
+        if "_desktop_runtime" not in sys.modules or getattr(self, "updater", None):
+            return
+        window = self.workbench.window()
+        title = "a13n Desktop"
+        self.updater = QProcess(self)
+        if QMessageBox.question(
+            window, title, "Download and install compatible Desktop and HUI updates from PyPI? "
+            "Keep Desktop open until the update finishes.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        ) != QMessageBox.StandardButton.Yes:
+            self.updater.deleteLater()
+            self.updater = None
+            return
+
+        def finished(code):
+            process = self.updater
+            self.updater = None
+            process.deleteLater()
+            if code:
+                message = bytes(process.readAllStandardError()).decode(errors="replace")
+                QMessageBox.warning(window, title, message[-1200:] or process.errorString())
+            else:
+                QMessageBox.information(window, title, bytes(process.readAllStandardOutput()).decode())
+
+        self.updater.finished.connect(finished)
+        self.updater.errorOccurred.connect(
+            lambda error: finished(1) if error == QProcess.ProcessError.FailedToStart else None
+        )
+        generation = sys.modules["_desktop_runtime"].generation
+        self.updater.start(sys.executable, [
+            "-I", "-B", "-X", "utf8", "-X", f"desktop_env={generation}", "-m", "a13n_desktop.update",
+        ])
+
     @Slot(result=bool)
     def togglePin(self):
         window = self.workbench.window()
@@ -390,11 +456,12 @@ def create_window(url: str, browser_profile: QWebEngineProfile, peer: socket.soc
     script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
     script.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)
     window.show()
-    titlebar.attach()
+    titlebar.attach(splash)
     script.setSourceCode(
         bytes(source.readAll()).decode()
         + f"""
         window.a13nDesktop = {{
+          packaged: {json.dumps("_desktop_runtime" in sys.modules)},
           platform: {json.dumps(sys.platform)}, titlebar: {json.dumps(titlebar.metadata)},
         }};
         """
@@ -442,7 +509,8 @@ def run(root: Path, *, on_start=None) -> None:
         profile.setPersistentStoragePath(str(root / "browser" / "storage"))
         profile.setCachePath(str(root / "browser" / "cache"))
         window, workbench = create_window(url, profile, peer)
-        deadline = monotonic() + 60
+        # A fresh Windows installation can spend over a minute importing HUI.
+        deadline = monotonic() + (120 if sys.platform == "win32" else 60)
         loading = False
         error = None
 

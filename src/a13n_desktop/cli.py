@@ -17,5 +17,10 @@ def main() -> None:
     parser.add_argument(
         "--profile", type=Path, default=user_data_path("a13n-desktop") / "hui"
     )
+    parser.add_argument("--update", action="store_true", help="Update the packaged Desktop and HUI")
     args = parser.parse_args()
+    if args.update:
+        from .update import main as update
+
+        return update()
     run(args.profile.resolve())

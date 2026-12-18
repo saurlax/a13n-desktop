@@ -15,8 +15,14 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QImage, QPainter
 from PySide6.QtSvg import QSvgRenderer
 
+from bundle_runtime import bundle_runtime
+
 ROOT = Path(__file__).resolve().parents[1]
 NAME = "a13n Desktop"
+
+
+def cache_path(version: str) -> str:
+    return f"Library/Caches/com.github.saurlax.a13n-desktop/pycache/{version}"
 
 
 def build_icon(iconset: Path, resources: Path) -> None:
@@ -152,12 +158,13 @@ def build(stage: Path) -> Path:
     (env / "lib" / stdlib / "site-packages").rename(packages)
     shutil.rmtree(packages / "PyObjCTest")
     trim_qt(packages / "PySide6")
+    bundle_runtime(packages)
     thin_binaries(lib)
     launcher = macos / "launch"
     launcher.write_text(
         '#!/bin/sh\n'
         'export PYTHONNOUSERSITE=1\n'
-        f'cache="$HOME/Library/Caches/com.github.saurlax.a13n-desktop/pycache/{version}"\n'
+        f'cache="$HOME/{cache_path(version)}"\n'
         f'exec "$(dirname "$0")/{NAME}" -I -X "pycache_prefix=$cache" -c "from a13n_desktop.cli import main; main()" "$@"\n'
     )
     launcher.chmod(0o755)

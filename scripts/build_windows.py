@@ -1,6 +1,7 @@
 """Build a local Windows app with uv's relocatable CPython distribution."""
 
 import os
+import py_compile
 import shutil
 import struct
 import subprocess
@@ -9,12 +10,14 @@ from collections.abc import Iterable
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from zipfile import ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile
 
 from PySide6.QtCore import QByteArray, QBuffer, QIODevice, Qt
 from PySide6.QtGui import QImage, QPainter
 
 from a13n_desktop.app_icon import load_app_icon
+from bundle_runtime import bundle_runtime
+from windows_bundle_imports import ARCHIVE_NAME
 
 ROOT = Path(__file__).resolve().parents[1]
 NAME = "a13n Desktop"
@@ -174,6 +177,41 @@ def build_launcher(stage: Path, env: Path, app: Path, icons: list[tuple[int, int
     shutil.rmtree(env / "Lib/site-packages" / info)
 
 
+def bundle_bytecode(stage: Path, library: Path, packages: Path) -> None:
+    native_modules = {
+        extension.with_name(extension.name.split(".", 1)[0] + ".py")
+        for extension in library.rglob("*.pyd")
+    }
+    bytecode = stage / "module.pyc"
+    # Keep the source and resource paths usable by packages and plugins.
+    # The archive avoids opening thousands of individual files on first launch.
+    with ZipFile(library / ARCHIVE_NAME, "w", ZIP_DEFLATED, compresslevel=1) as archive:
+        for source in sorted(library.rglob("*.py")):
+            relative = source.relative_to(library)
+            parent_parts = relative.parts[:-1]
+            if (
+                source in native_modules
+                or not relative.stem.isidentifier()
+                or not all(part.isidentifier() or part == "site-packages" for part in parent_parts)
+                or {"tests", "__pycache__"}.intersection(parent_parts)
+            ):
+                continue
+            py_compile.compile(
+                str(source),
+                cfile=str(bytecode),
+                dfile=relative.as_posix(),
+                doraise=True,
+                optimize=0,
+                invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH,
+            )
+            archive.write(bytecode, relative.with_suffix(".pyc").as_posix())
+    shutil.copyfile(Path(__file__).with_name("windows_bundle_imports.py"), packages / "_a13n_bundle_imports.py")
+    (packages / "a13n_bundle.pth").write_text(
+        "import _a13n_bundle_imports; _a13n_bundle_imports.install(sitedir)\n",
+        encoding="utf-8",
+    )
+
+
 def build(stage: Path) -> Path:
     app = stage / NAME
     runtime = app / "runtime"
@@ -205,6 +243,8 @@ def build(stage: Path) -> Path:
     packages = runtime / "Lib/site-packages"
     (env / "Lib/site-packages").rename(packages)
     trim_qt(packages / "PySide6")
+    bundle_runtime(packages)
+    bundle_bytecode(stage, runtime / "Lib", packages)
     return app
 
 

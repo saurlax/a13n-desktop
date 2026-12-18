@@ -1,0 +1,71 @@
+name: Build and Publish
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'release' }}
+
+jobs:
+  build:
+    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv run --locked --python 3.13 python -m unittest discover -s tests
+      - run: uv build
+      - name: Verify wheel assets and release version
+        run: |
+          python - <<'PY'
+          import os
+          from email import message_from_bytes
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          wheel, = Path("dist").glob("*.whl")
+          with ZipFile(wheel) as archive:
+              for asset in ("index.js", "browser.js"):
+                  archive.getinfo("a13n_desktop/plugin/static/" + asset)
+              metadata, = (p for p in archive.namelist() if p.endswith(".dist-info/METADATA"))
+              version = message_from_bytes(archive.read(metadata))["Version"]
+          if os.environ["GITHUB_EVENT_NAME"] == "release":
+              if os.environ["GITHUB_REF_NAME"] != "v" + version or ".dev" in version or "+" in version:
+                  raise SystemExit(f"Expected a publishable wheel matching the release tag, got {version}")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    if: github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v')
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/a13n-desktop
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@release/v1
