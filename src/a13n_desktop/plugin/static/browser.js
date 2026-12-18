@@ -32,6 +32,31 @@ function watchTab(slot, bridge, key) {
 function trackBrowser(slot, bridge, key, thread) {
   let visible = false;
   let previous;
+  let toastViewport;
+  let toastLeft;
+
+  function moveNotifications() {
+    const toast = document.querySelector('[data-slot="toast-viewport"]');
+    if (toast !== toastViewport) {
+      restoreNotifications();
+      toastViewport = toast;
+      toastLeft = toast?.style.left;
+    }
+    if (!toast) return;
+
+    const available = slot.getBoundingClientRect().left;
+    const width = toast.getBoundingClientRect().width;
+    const gap = 12;
+    const center = available / 2;
+    // HUI centers notifications. Keep them beside the native view when
+    // there is enough room for the complete notification.
+    toast.style.left = width && available >= width + 2 * gap && window.innerWidth / 2 + width / 2 > available
+      ? String(Math.floor(center)) + "px" : toastLeft;
+  }
+
+  function restoreNotifications() {
+    if (toastViewport) toastViewport.style.left = toastLeft;
+  }
 
   function sync() {
     const { left, top, right, bottom } = slot.getBoundingClientRect();
@@ -48,17 +73,24 @@ function trackBrowser(slot, bridge, key, thread) {
   const visibility = new IntersectionObserver(entries => {
     const entry = entries.at(-1);
     visible = entry.isVisible && entry.intersectionRatio >= 0.99;
+    moveNotifications();
     sync();
   }, { trackVisibility: true, delay: 100, threshold: 0.99 });
-  const size = new ResizeObserver(sync);
+  function resize() {
+    moveNotifications();
+    sync();
+  }
+
+  const size = new ResizeObserver(resize);
   visibility.observe(slot);
   size.observe(slot);
-  window.addEventListener("resize", sync);
+  window.addEventListener("resize", resize);
 
   return () => {
     visibility.disconnect();
     size.disconnect();
-    window.removeEventListener("resize", sync);
+    window.removeEventListener("resize", resize);
+    restoreNotifications();
     bridge.position(key, "", 0, 0, 0, 0);
   };
 }
