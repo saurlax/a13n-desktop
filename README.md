@@ -6,7 +6,7 @@ a13n Desktop runs [a13n Harness UI](https://github.com/converge-ai-labs/agent-fo
 
 ## Getting started
 
-Install the macOS arm64 package or Windows x64 setup executable from a [runtime release](https://github.com/saurlax/a13n-desktop/releases). Both installers include Python, Qt, uv and an offline copy of Desktop and HUI.
+Install the macOS arm64 package or Windows x64 setup executable from a [GitHub release](https://github.com/saurlax/a13n-desktop/releases). Both installers include Python, Qt, uv and an offline copy of Desktop and HUI.
 
 For a source installation, install [uv](https://docs.astral.sh/uv/) and run the following commands from the repository root.
 
@@ -29,7 +29,7 @@ The bundled uv copies the current application into a staging environment, resolv
 
 After quitting all copies of Desktop, you can remove obsolete installer versions under `~/Library/Application Support/a13n-desktop/updates/` or `%LOCALAPPDATA%\a13n-desktop\updates\`. Keep the current version's directory. HUI data migrations may require the newer code.
 
-For a PyPI installation, use `uv tool install --python 3.13 a13n-desktop` and `uv tool upgrade a13n-desktop`. Source installations use the local checkout.
+For a PyPI installation, use `uv tool install --python 3.13 --prerelease-package a13n-desktop=allow a13n-desktop` and `uv tool upgrade --prerelease-package a13n-desktop=allow a13n-desktop`. Source installations use the local checkout.
 
 ## Configuration
 
@@ -100,14 +100,11 @@ Setup compiles Python bytecode into the user's cache after copying the files. It
 
 ## Releases
 
-Set the version in `pyproject.toml`, refresh `uv.lock` and test the locked build. Before distributing installers, publish the corresponding Python package and ensure the bundled HUI is at least as recent as the version deployed to users. Each new installer version starts with its own offline snapshot.
+Publish a GitHub release with a new `v` tag on the release commit, for example `v0.0.0.dev0` followed by `v0.0.0.dev1` on a later commit. Mark development releases as pre-releases. Hatch reads the version from Git through `hatch-vcs`. The tag `v0.0.0.dev0` produces Python version `0.0.0.dev0` without a version bump in the repository.
 
-| Published GitHub release tag | Workflow | Result |
-| --- | --- | --- |
-| `v0.1.0` | [publish.yml](.github/workflows/publish.yml) | Test, build and publish the wheel and source distribution to PyPI |
-| `runtime-v0.1.0` | [runtime.yml](.github/workflows/runtime.yml) | Build and attach the macOS arm64 and Windows x64 installers to that release |
+The same release triggers [publish.yml](.github/workflows/publish.yml) to publish the wheel and source distribution to PyPI and [runtime.yml](.github/workflows/runtime.yml) to attach macOS arm64 and Windows x64 installers. Both workflows verify the built versions against the tag. The macOS bundle uses the numeric release portion for its display version and the Git commit count for its build number.
 
-Both workflows verify the tag against the project version. A manual run builds downloadable artifacts without publishing. Branch pushes and pull requests also verify Python distributions. Pushing a tag alone does not publish.
+Check that the locked HUI version is at least as recent as the version deployed to users. Each new installer starts with its own offline snapshot. Manual workflow runs build artifacts without publishing. Branch pushes and pull requests also verify Python distributions. Pushing a tag alone does not publish.
 
 Configure a [PyPI Trusted Publisher](https://docs.pypi.org/trusted-publishers/) for `a13n-desktop` with owner `saurlax`, repository `a13n-desktop`, workflow `publish.yml` and GitHub environment `pypi`. Use a pending publisher for the first release. Only the publishing job requests an OIDC token. The native installers are unsigned.
 

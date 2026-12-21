@@ -39,7 +39,7 @@ def build_installer(stage: Path) -> Path:
     subprocess.run([app / "Contents/MacOS" / NAME, "-IB", "-X", "desktop_env=seed", "-c",
                     "from a13n_desktop import definition, qt_browser"], check=True)
     info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
-    version = info["CFBundleVersion"]
+    version = info["A13nDesktopVersion"]
     scripts = stage / "scripts"
     stage_scripts(app, scripts, version)
 
@@ -56,7 +56,7 @@ def build_installer(stage: Path) -> Path:
     subprocess.run([
         "pkgbuild", "--root", payload, "--component-plist", components,
         "--install-location", "/Applications", "--scripts", scripts,
-        "--identifier", info["CFBundleIdentifier"], "--version", version, component,
+        "--identifier", info["CFBundleIdentifier"], "--version", info["CFBundleVersion"], component,
     ], check=True)
 
     distribution = stage / "distribution.xml"

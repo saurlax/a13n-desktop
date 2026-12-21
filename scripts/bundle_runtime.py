@@ -5,7 +5,7 @@ from importlib.metadata import distributions
 from pathlib import Path
 
 
-def bundle_runtime(packages: Path) -> None:
+def bundle_runtime(packages: Path) -> str:
     uv = shutil.which("uv")
     if not uv:
         raise RuntimeError("uv must be on PATH")
@@ -22,3 +22,4 @@ def bundle_runtime(packages: Path) -> None:
     (packages / "desktop.pth").write_text(
         f"import _desktop_runtime; _desktop_runtime.activate({version!r})\n", encoding="utf-8",
     )
+    return version

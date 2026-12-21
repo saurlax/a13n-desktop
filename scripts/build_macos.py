@@ -7,7 +7,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tomllib
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -116,17 +115,6 @@ def build(stage: Path) -> Path:
     macos.mkdir(parents=True)
     resources.mkdir()
     build_icon(stage / "AppIcon.iconset", resources)
-    version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
-    (contents / "Info.plist").write_bytes(plistlib.dumps({
-        "CFBundlePackageType": "APPL",
-        "CFBundleIdentifier": "com.github.saurlax.a13n-desktop",
-        "CFBundleName": NAME,
-        "CFBundleDisplayName": NAME,
-        "CFBundleExecutable": "launch",
-        "CFBundleIconFile": "AppIcon.icns",
-        "CFBundleShortVersionString": version,
-        "CFBundleVersion": version,
-    }))
 
     # HUI runs via sys.executable -m, so ship a working interpreter alongside Qt.
     python = Path(sys.executable).resolve()
@@ -158,7 +146,23 @@ def build(stage: Path) -> Path:
     (env / "lib" / stdlib / "site-packages").rename(packages)
     shutil.rmtree(packages / "PyObjCTest")
     trim_qt(packages / "PySide6")
-    bundle_runtime(packages)
+    version = bundle_runtime(packages)
+    # Apple's version fields are numeric. Keep the PEP 440 version for updates and caches.
+    release = re.match(r"\d+(?:\.\d+){0,2}", version)[0]
+    short_version = release + ".0" * (2 - release.count("."))
+    build_number = subprocess.check_output(["git", "rev-list", "--count", "HEAD"], cwd=ROOT, text=True).strip()
+    (contents / "Info.plist").write_bytes(plistlib.dumps({
+        "CFBundlePackageType": "APPL",
+        "CFBundleIdentifier": "com.github.saurlax.a13n-desktop",
+        "CFBundleName": NAME,
+        "CFBundleDisplayName": NAME,
+        "CFBundleExecutable": "launch",
+        "CFBundleIconFile": "AppIcon.icns",
+        "CFBundleShortVersionString": short_version,
+        "CFBundleVersion": build_number,
+        "A13nDesktopVersion": version,
+    }))
+
     thin_binaries(lib)
     launcher = macos / "launch"
     launcher.write_text(

@@ -68,7 +68,7 @@ def prepare(runtime, stage: Path) -> str | None:
     for name, value in current.items():
         requirements.extend(["--upgrade-package", name, f"{name}>={value}"])
     uv("pip", "install", "--python", stage, "--only-binary", ":all:",
-       "-c", constraints.relative_to(runtime.root), *requirements)
+       "--prerelease-package", "a13n-desktop=allow", "-c", constraints.relative_to(runtime.root), *requirements)
     uv("pip", "check", "--python", stage)
     for directory in metadata:
         shutil.rmtree(packages / directory.name)
