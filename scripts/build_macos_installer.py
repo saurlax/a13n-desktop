@@ -55,6 +55,7 @@ def build_installer(stage: Path) -> Path:
     component = stage / "desktop.pkg"
     subprocess.run([
         "pkgbuild", "--root", payload, "--component-plist", components,
+        "--compression", "latest", "--min-os-version", "14.4",
         "--install-location", "/Applications", "--scripts", scripts,
         "--identifier", info["CFBundleIdentifier"], "--version", info["CFBundleVersion"], component,
     ], check=True)
