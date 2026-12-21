@@ -1,4 +1,4 @@
-"""Build a per-user macOS installer with a precompiled CPython cache."""
+"""Build a per-user macOS installer that compiles Python bytecode on install."""
 
 import platform
 import plistlib
@@ -12,28 +12,21 @@ from build_macos import NAME, ROOT, build, cache_path
 
 
 def stage_scripts(app: Path, scripts: Path, version: str) -> None:
-    # Compile with the interpreter that will consume these files. Strip the
-    # staging path from tracebacks and validate source hashes after upgrades.
     scripts.mkdir()
-    contents = app / "Contents"
-    cache = scripts.parent / "cache"
-    subprocess.run([
-        contents / "MacOS" / NAME, "-IBS", "-X", f"pycache_prefix={cache}",
-        "-m", "compileall", "-q", "-f", "-s", contents, "--invalidation-mode", "checked-hash",
-        contents / "lib",
-    ], check=True)
-    (cache / contents.relative_to("/") / "lib").rename(scripts / "bytecode")
-
-    # CPython mirrors the absolute source path below pycache_prefix. The
-    # installing user's home is only known when Installer runs this script.
     postinstall = scripts / "postinstall"
     postinstall.write_text(
         '#!/bin/sh\n'
         'set -eu\n'
         'test "$(id -u)" != 0\n'
+        # CPython uses the physical path when mirroring imports into the cache.
+        f'contents=$(cd "$HOME/Applications/{app.name}/Contents" && pwd -P)\n'
         f'cache="$HOME/{cache_path(version)}"\n'
-        f'lib="$HOME/Applications/{app.name}/Contents/lib"\n'
-        'ditto "$(dirname "$0")/bytecode" "$cache$lib"\n'
+        f'python="$contents/MacOS/{NAME}"\n'
+        'test -x "$python"\n'
+        'if ! "$python" -IS -X "pycache_prefix=$cache" -m compileall -q -f '
+        '--invalidation-mode timestamp -x "/(tests|__pycache__)/" "$contents/lib"; then\n'
+        '    echo "Bytecode compilation failed. Python will build missing caches on demand." >&2\n'
+        'fi\n'
     )
     postinstall.chmod(0o755)
 

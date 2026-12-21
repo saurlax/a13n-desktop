@@ -70,7 +70,7 @@ On macOS with Xcode Command Line Tools, run the following command to build the a
 uv run --locked --managed-python --python 3.13 scripts/build_macos_installer.py
 ```
 
-Quit a13n Desktop and open `dist/a13n-desktop-<version>-macos-<arch>.pkg`. The installer places the app in `~/Applications` and copies precompiled Python modules into the current user's versioned cache. Python verifies the source hashes on import. Moving the app or clearing the cache causes Python to rebuild missing entries on demand.
+Quit a13n Desktop and open `dist/a13n-desktop-<version>-macos-<arch>.pkg`. The installer places the app in `~/Applications` and uses the bundled Python interpreter to compile bytecode into the current user's versioned cache. Moving the app or clearing the cache causes Python to rebuild missing entries on demand.
 
 To uninstall, remove `~/Applications/a13n Desktop.app`. You can also delete `~/Library/Caches/com.github.saurlax.a13n-desktop/pycache/`. Profiles and conversations live in the separate application data directory.
 
