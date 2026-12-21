@@ -172,6 +172,8 @@ def build(stage: Path) -> Path:
         f'exec "$(dirname "$0")/{NAME}" -I -X "pycache_prefix=$cache" -c "from a13n_desktop.cli import main; main()" "$@"\n'
     )
     launcher.chmod(0o755)
+    subprocess.run(["codesign", "--force", "--sign", "-", app], check=True)
+    subprocess.run(["codesign", "--verify", "--deep", "--strict", app], check=True)
     return app
 
 
