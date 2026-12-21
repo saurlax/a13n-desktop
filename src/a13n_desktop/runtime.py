@@ -14,7 +14,7 @@ from filelock import FileLock, Timeout
 
 
 @contextmanager
-def serve(profile: Path, browser: socket.socket) -> Iterator[tuple[str, subprocess.Popen[str]]]:
+def serve(profile: Path, browser: socket.socket) -> Iterator[tuple[str, subprocess.Popen[str], Event]]:
     profile.mkdir(mode=0o700, parents=True, exist_ok=True)
     lock = FileLock(profile / "desktop.lock")
     try:
@@ -23,16 +23,22 @@ def serve(profile: Path, browser: socket.socket) -> Iterator[tuple[str, subproce
         raise SystemExit("This desktop profile is already in use.") from None
     try:
         config = profile / "a13n-harness-ui.yaml"
-        if not config.exists():
-            config.write_text("{}\n", encoding="utf-8")
+        # Older Desktop builds seeded an empty mapping. Preserve user settings.
+        if not config.exists() or config.read_bytes() in (b"{}\n", b"{}\r\n"):
+            config.write_text("browser:\n  mode: disabled\n", encoding="utf-8")
         port = 49152 + secrets.randbelow(16384)
         key = secrets.token_hex(32)
         windows = sys.platform == "win32"
-        command = [
-            sys.executable, "-m", "a13n_desktop.runtime" if windows else "a13n_harness_ui",
+        command = [sys.executable]
+        if "_desktop_runtime" in sys.modules:
+            command.extend(["-I", "-X", "utf8", "-X", f"desktop_env={sys.modules['_desktop_runtime'].generation}"])
+        if sys.pycache_prefix:
+            command.extend(["-X", f"pycache_prefix={sys.pycache_prefix}"])
+        command.extend([
+            "-m", "a13n_desktop.runtime" if windows else "a13n_harness_ui",
             "--config", str(config), "--data-root", str(profile / "data"),
             "--no-update-check", "webui", "--host", "127.0.0.1", "--port", str(port),
-        ]
+        ])
         browser_env = {} if windows else {"A13N_QT_BROWSER_FD": str(browser.fileno())}
         with subprocess.Popen(
             command,
@@ -60,8 +66,6 @@ def serve(profile: Path, browser: socket.socket) -> Iterator[tuple[str, subproce
                     # The CLI prints its URL before the server binds its port.
                     if "WebUI ready." in line:
                         started.set()
-                child.wait()
-                started.set()
 
             reader = Thread(target=read_output, daemon=True)
             reader.start()
@@ -70,14 +74,11 @@ def serve(profile: Path, browser: socket.socket) -> Iterator[tuple[str, subproce
                     # Winsock duplicates a socket for a specific child PID.
                     with child.stdin:
                         child.stdin.buffer.write(browser.share(child.pid))
-                if not started.wait(60):
-                    raise SystemExit("Timed out waiting for HUI. Check the server log above.")
-                if child.poll() is not None:
-                    raise SystemExit(f"HUI exited during startup ({child.returncode}).")
-                yield f"http://127.0.0.1:{port}/#api_key={key}", child
+                yield f"http://127.0.0.1:{port}/#api_key={key}", child, started
             finally:
                 if child.poll() is None:
                     child.terminate()
+                child.wait()
                 reader.join()
     finally:
         lock.release()

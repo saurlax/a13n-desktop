@@ -23,7 +23,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "a13n-harness-ui", specifier = ">=0.63,<0.64" },
+    { name = "a13n-harness-ui", specifier = ">=0.63,<0.65" },
     { name = "filelock", specifier = ">=3.18,<4" },
     { name = "platformdirs", specifier = ">=4,<5" },
     { name = "pyside6", specifier = "==6.12.1" },
